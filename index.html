@@ -402,6 +402,7 @@ dialog pre{margin:0;max-height:62vh;overflow:auto;background:#0B0B0B;color:#E4E4
 .live-quick button{flex:none;border:1px solid var(--hair);background:#fff;border-radius:999px;padding:5px 11px 6px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
 .live-quick button:hover{border-color:var(--ink)}
 .live-quick button.on{background:#FFD43B;border-color:#0A0A0A;font-weight:650}
+.log-new{position:sticky;bottom:10px;display:block;width:max-content;margin:-30px auto 0;z-index:6;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .live-who{display:flex;align-items:center;gap:6px;padding-bottom:8px;overflow-x:auto;scrollbar-width:none}
 .live-who > span{flex:none;font-size:12px;color:var(--muted)}
 .srcs{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:12px}
@@ -897,7 +898,7 @@ dialog pre{margin:0;max-height:62vh;overflow:auto;background:#0B0B0B;color:#E4E4
         <div class="row" style="margin-top:10px"><b style="font-size:13px">함께 앉는 사람</b><span class="spacer"></span><span id="me-count" role="radiogroup" aria-label="함께 앉는 사람 수" style="display:inline-flex;gap:6px"></span></div>
         <p class="help">최대 4명까지 함께 참여해요. 2명이면 에이전트는 최대 4명, 3명이면 3명, 4명이면 2명이에요. 말할 때 입력창에서 이름을 고르면 돼요.</p>
         <div class="row" id="me-people" style="margin-top:6px;flex-wrap:wrap;gap:6px"></div>
-        <div class="row" style="margin-top:14px"><b style="font-size:13px">각자 폰으로 참여</b><span class="spacer"></span><button class="pill sm" id="room-open">방 열기</button></div>
+        <div class="row" style="margin-top:14px"><b style="font-size:13px">각자 폰으로 참여</b><span class="spacer"></span><button class="pill sm ghost" id="room-off" hidden>끄기</button><button class="pill sm" id="room-open">방 열기</button></div>
         <p class="help" id="room-help"></p>
       </div>
     </section>
@@ -950,17 +951,17 @@ dialog pre{margin:0;max-height:62vh;overflow:auto;background:#0B0B0B;color:#E4E4
 <dialog id="dlg-room" class="newdlg" aria-label="폰으로 참여">
   <div class="dh"><h2>폰으로 참여</h2><button class="pill sm" data-close>닫기</button></div>
   <div class="db">
-    <p class="tp-hint" style="margin:2px 0 12px">이 화면이 회의를 진행하고, 각자 폰은 QR이나 방 코드로 들어와 자기 자리에서 답하고 말해요. 폰에서 보낸 말은 2초쯤 뒤에 반영돼요.</p>
+    <p class="tp-hint" style="margin:2px 0 12px">이 화면이 회의를 진행하고, 각자 폰은 QR이나 방 코드로 들어와 자기 자리에서 답하고 말해요. 폰에서 보낸 말은 2초쯤 뒤에 반영돼요. 잘못 눌렀다면 아래 '폰 참여 끄기'로 되돌릴 수 있어요.</p>
     <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
-      <div id="room-qr" style="width:148px;height:148px;border:1.5px solid var(--ink);border-radius:12px;padding:6px;background:#fff;flex:none"></div>
+      <div id="room-qr" role="button" tabindex="0" title="누르면 크게 보여요" style="width:148px;height:148px;border:1.5px solid var(--ink);border-radius:12px;padding:6px;background:#fff;flex:none;cursor:zoom-in;transition:width .15s,height .15s"></div>
       <div style="min-width:0;flex:1"><span class="eyebrow ko">방 코드</span>
         <div id="room-code" style="font-family:var(--mono);font-size:30px;letter-spacing:.14em;line-height:1.2"></div>
         <div id="room-url" style="font-size:12.5px;color:var(--muted);overflow-wrap:anywhere;margin:4px 0 10px"></div>
-        <button class="pill sm" id="room-copy">주소 복사</button></div>
+        <button class="pill sm" id="room-copy">주소 복사</button><p class="help" style="margin-top:8px">QR을 누르면 크게 보여요.</p></div>
     </div>
     <label class="tp-label" style="margin-top:16px">자리</label>
     <div id="room-seats" style="display:grid;gap:6px"></div>
-    <div class="tp-foot"><button class="pill sm ghost" id="room-close">방 닫기</button><span class="spacer"></span><button class="pill dark" data-close>확인</button></div>
+    <div class="tp-foot"><button class="pill sm ghost" id="room-close">폰 참여 끄기</button><span class="spacer"></span><button class="pill dark" data-close>확인</button></div>
   </div>
 </dialog>
 <dialog id="dlg-me" class="newdlg" aria-label="내 프로필 카드">
@@ -1436,9 +1437,23 @@ function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("o
 
 /* ───────────── 회의록 ───────────── */
 function emptyLog() {
+  logPinned = true; logUnseen = 0;
   $("#pane-log").innerHTML = `<div class="empty"><div class="crew">${crew()}</div><strong>아직 회의 전이에요</strong>주제를 정하고 회의를 시작하면 발언이 여기에 차곡차곡 쌓여요.</div>`;
 }
 function logPane() { const p = $("#pane-log"); if (p.querySelector(".empty")) p.innerHTML = ""; return p; }
+// 새 발언이 와도, 위로 올려 읽는 중이면 화면을 끌어내리지 않고 '새 발언 보기' 버튼만 띄워요
+let logPinned = true, logAutoAt = 0, logUnseen = 0, logUserAt = 0;
+function logBottom() { const p = $("#pane-log"); logAutoAt = Date.now(); logPinned = true; logUnseen = 0; p.scrollTo({ top: p.scrollHeight, behavior: "smooth" }); drawLogNew(); }
+function drawLogNew() {
+  let b = $("#log-new");
+  if (!logUnseen) { b?.remove(); return; }
+  if (!b) { b = document.createElement("button"); b.id = "log-new"; b.type = "button"; b.className = "pill sm dark log-new"; b.onclick = logBottom; }
+  b.textContent = `새 발언 ${logUnseen}개 보기 ↓`; $("#pane-log").appendChild(b);   // 늘 맨 끝에 두어야 아래에 붙어 있어요
+}
+function stickLog(el, smooth = true) {
+  if (logPinned) { logAutoAt = Date.now(); el.scrollIntoView({ block: "end", behavior: smooth ? "smooth" : "auto" }); drawLogNew(); }
+  else { logUnseen++; drawLogNew(); }
+}
 function addDivider(phase) { logPane().insertAdjacentHTML("beforeend", `<div class="divider"><span class="eyebrow ko">${esc(phaseEyebrow(phase))}</span><span style="font-size:13px">${esc(phaseLabel(phase))}</span></div>`); }
 function addMsg({ id, to, text, ask, stance, confidence, position, thought, raw, model, err, turn, label, thoughtLabel, refs, criterion, changedBecause, unjustified, objections, resolves, fallbackFrom, sources }) {
   const a = S.agents[id], isMod = id === "moderator";
@@ -1457,7 +1472,7 @@ function addMsg({ id, to, text, ask, stance, confidence, position, thought, raw,
     ${thought ? `<details class="inner"><summary><svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>${thoughtLabel || (isMod ? "이렇게 정한 이유" : "속마음")}</summary><div class="ibody">${esc(cleanNote(thought))}</div></details>` : ""}
     ${raw ? `<pre class="json">${esc(JSON.stringify(raw, null, 2))}</pre>` : ""}</div>`;
   const jb = el.querySelector(".jsonbtn"); if (jb) jb.onclick = () => el.querySelector("pre.json").classList.toggle("open");
-  logPane().appendChild(el); el.scrollIntoView({ block: "end", behavior: "smooth" });
+  logPane().appendChild(el); stickLog(el);
   setLogCount(S.transcript.length);
   return el;
 }
@@ -1474,7 +1489,7 @@ function addThinking(id, label) {
   showBubble(id, null);
   const el = document.createElement("div"); el.className = `cmt ${id === "moderator" ? "mod" : ""}`; el.setAttribute("style", styleVars(id));
   el.innerHTML = `${face(id)}<div><div class="meta"><b>${esc(a.name)}</b><span class="to">${esc(label || (id === "moderator" ? "순서를 정하는 중" : "생각하는 중"))}<span class="typing"><i></i><i></i><i></i></span></span><span class="eyebrow sec">0s</span></div></div>`;
-  logPane().appendChild(el); el.scrollIntoView({ block: "end", behavior: "smooth" });
+  logPane().appendChild(el); stickLog(el);
   const t0 = Date.now(); const timer = setInterval(() => { const s = el.querySelector(".sec"); if (s) s.textContent = `${Math.round((Date.now() - t0) / 1000)}s`; }, 1000);
   return () => { clearInterval(timer); el.remove(); document.querySelectorAll(".say-bubble .typing").forEach((t) => t.closest(".say-bubble")?.remove()); };
 }
@@ -1934,6 +1949,7 @@ function updateRunButton() {
   b.textContent = S.running ? "멈추기" : paused ? (isMobile() ? "이어하기" : "이어서 진행") : "회의 시작";
   b.className = `pill ${S.running ? "danger" : "dark"}`;
   $("#btn-wrap").hidden = !canWrapUp();
+  keepAwake();
 }
 // ───── 나도 참여: 내 프로필, 내 카드, 회의 중 한마디와 질문에 답하기 ─────
 const MBTI = ["ISTJ", "ISFJ", "INFJ", "INTJ", "ISTP", "ISFP", "INFP", "INTP", "ESTP", "ESFP", "ENFP", "ENTP", "ESTJ", "ESFJ", "ENFJ", "ENTJ"];
@@ -1985,7 +2001,7 @@ function drawMe() {
   $("#me-people").innerHTML = n > 1 ? hs.map((h) => `<button type="button" class="pill sm" data-id="${h.id}">${esc(h.name)} 프로필</button>`).join("") : "";
   $("#me-people").querySelectorAll("button").forEach((b) => (b.onclick = () => openMe(b.dataset.id)));
   const ready = !!S.registry?.rooms;
-  $("#room-open").disabled = !ready; $("#room-open").textContent = room ? `방 ${room.code} 보기` : "방 열기";
+  $("#room-open").disabled = !ready; $("#room-open").textContent = room ? `방 ${room.code} 보기` : "방 열기"; $("#room-off").hidden = !room;
   $("#room-help").textContent = ready ? "방을 열면 QR과 방 코드가 떠요. 각자 폰으로 들어와 자기 자리를 고르고, 폰에서 답하고 말할 수 있어요. 이 화면은 그대로 진행 화면이 돼요."
     : "운영자가 저장소(Upstash Redis)를 연결하면 쓸 수 있어요. 지금은 한 화면에서 이름을 골라 말하는 방식으로 참여해요.";
   drawAnswer(); updateLive();
@@ -1998,7 +2014,23 @@ function roomState() {   // 폰에 보여 줄 지금 상황 (키·속마음·설
   return { topic: String(S.doc?.prompt || "").slice(0, 160), status: st, turn: m && st !== "done" ? `${Math.min(m.i + 1, m.plan.length)}/${m.plan.length}턴` : "",
     seats: humans().map((h) => ({ id: h.id, name: h.name })),
     ask: pendingAsk ? { who: pendingAsk.who, from: S.agents[pendingAsk.fromId]?.name || "사회자", q: $("#live-q-text").textContent } : null,
-    hand: S.hand || null, last: S.transcript.slice(-6).map((t) => ({ speaker: t.speaker, text: t.text })), headline: S.review?.headline || "" };
+    hand: S.hand || null, headline: S.review?.headline || "", xv: roomXv() };
+}
+// 회의록·결론이 바뀔 때만 달라지는 표시. 이 값이 바뀌었을 때만 큰 덩어리(roomExtra)를 올려요
+const roomXv = () => { const v = S.meeting?.status === "done" ? S.review : null; return `${S.meeting?.sid || "x"}.${S.transcript.length}.${v ? `${(v.verdict || "").length}-${(v.headline || "").length}-${(v.decision?.name || "").length}-${(v.badges || []).length}` : 0}`; };
+function roomExtra() {
+  const kind = (t) => (t.role === "me" ? "me" : t.role === "moderator" ? "mod" : t.role === "user" ? "user" : "agent");
+  const v = S.meeting?.status === "done" ? S.review : null;
+  let review = null;
+  if (v) {
+    const L = reviewLabels(v.style), P = reviewParts(v), norm = (arr) => (arr || []).map((x) => (typeof x === "string" ? { title: x } : { title: x.title || x.issue || "", by: x.raised_by || "", detail: x.detail || "", where: x.where || "" }));
+    let sc = null; try { sc = computeScores(v); } catch {}
+    review = { label: L.verdict, verdict: v.verdict, headline: v.headline, tone: toneOf(v),
+      blocks: [{ title: L.keys, items: norm(P.keys) }, { title: L.worries, items: norm(P.worries) }, { title: L.agree, items: norm(P.agree) }, { title: L.open, items: norm(P.open) }],
+      badges: (v.badges || []).filter((b) => BADGES[b.badge]).map((b) => ({ to: b.to, name: BADGES[b.badge].name, reason: b.reason || BADGES[b.badge].desc })),
+      decision: v.decision?.name || "", score: sc?.total ?? null, rows: (sc?.rows || []).map((r) => ({ label: r[0], value: r[1] })) };
+  }
+  return { log: S.transcript.slice(-80).map((t) => ({ speaker: t.speaker, text: t.text, kind: kind(t) })), review };
 }
 async function roomApi(op, extra = {}) {
   const r = await fetch("api/room", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op, code: room?.code, hostToken: room?.hostToken, ...extra }) });
@@ -2011,16 +2043,16 @@ const roomUrl = () => `${location.origin}/j/${room.code}`;
 async function openRoom() {
   if (!meOn()) return toast("먼저 '회의에 나도 참여하기'를 켜 주세요.");
   if (!room) {
-    try { const r = await roomApi("create", { state: roomState() }); room = { code: r.code, hostToken: r.hostToken, taken: {} }; saveRoom(); startRoom(); if ($("#drawer").classList.contains("on")) drawMe(); }
+    try { const st = roomState(), r = await roomApi("create", { state: st, extra: roomExtra() }); room = { code: r.code, hostToken: r.hostToken, taken: {}, sentXv: st.xv }; saveRoom(); startRoom(); if ($("#drawer").classList.contains("on")) drawMe(); }
     catch (e) { return toast(e.message); }
   }
   drawRoom(); if (!$("#dlg-room").open) $("#dlg-room").showModal();
 }
-function startRoom() { clearInterval(roomTimer); roomTimer = setInterval(syncRoom, 2000); syncRoom(); drawRoomPill(); }
+function startRoom() { clearInterval(roomTimer); roomTimer = setInterval(syncRoom, 2000); syncRoom(); drawRoomPill(); keepAwake(); }
 function closeRoom(silent) {
   if (!room) return;
   if (!silent) roomApi("close").catch(() => {});
-  room = null; saveRoom(); clearInterval(roomTimer); roomTimer = null; drawRoomPill();
+  room = null; saveRoom(); clearInterval(roomTimer); roomTimer = null; drawRoomPill(); keepAwake();
   if ($("#dlg-room").open) $("#dlg-room").close();
   if ($("#drawer").classList.contains("on")) drawMe();
 }
@@ -2029,8 +2061,10 @@ async function syncRoom() {
   roomBusy = true;
   try {
     const kick = roomKick; roomKick = null;
-    const r = await roomApi("sync", { state: roomState(), kick });
+    const st = roomState(), fresh = st.xv !== room.sentXv;
+    const r = await roomApi("sync", { state: st, kick, ...(fresh ? { extra: roomExtra() } : {}) });
     if (!room) return;
+    if (fresh) room.sentXv = st.xv;
     const before = JSON.stringify(room.taken); room.taken = r.taken || {};
     if (before !== JSON.stringify(room.taken)) { drawRoom(); drawRoomPill(); }
     for (const it of r.items || []) { try { roomMessage(it); } catch (e) { console.error(e); } }
@@ -2226,7 +2260,7 @@ function addMeMsg({ text, label, to, who, name }) {
   const p = meProfile(who || "me"), el = document.createElement("article"); el.className = "cmt me meme";
   const nm = name || p.name;
   el.innerHTML = `<span class="ava-fb" style="--t:${who && who !== "me" ? HUMAN_STYLE[p.id][0] : "#0A0A0A"};--c:#FFFFFF">${esc(nm.slice(0, 1))}</span><div><div class="meta"><b>${esc(nm)}</b>${to ? `<span class="to">→ ${esc(to)}</span>` : ""}<span class="phase">${esc(label || "한마디")}</span></div><div class="text">${esc(text)}</div></div>`;
-  logPane().appendChild(el); el.scrollIntoView({ block: "end", behavior: "smooth" });
+  logPane().appendChild(el); stickLog(el);
 }
 function logMe(a) { addMeMsg(a); S.history.push({ t: "me", a }); }
 function meSays(text, label, to, who = curSpeaker()) {
@@ -2310,7 +2344,7 @@ function logUserNote(a) {   // 회의록에 '나 · 추가 요청' 남기기
   const el = document.createElement("article"); el.className = "cmt me note";
   el.innerHTML = `<span class="ava-fb" style="--t:#0A0A0A;--c:#FFFFFF">나</span><div><div class="meta"><b>나</b><span class="phase">${esc(a.label || "추가 요청")}</span></div>
     ${a.text ? `<div class="text">${esc(a.text)}</div>` : ""}${a.files?.length ? `<div class="files">${a.files.map((n) => `<span class="tag">📎 ${esc(n)}</span>`).join("")}</div>` : ""}</div>`;
-  logPane().appendChild(el); el.scrollIntoView({ block: "end", behavior: "smooth" });
+  logPane().appendChild(el); stickLog(el);
   S.history.push({ t: "user", a });
 }
 function submitMore() {
@@ -2339,7 +2373,7 @@ function submitMore() {
   hideBubbles(); setSpeaking("moderator", "thinking");
   renderTable("live", { id: "moderator", text: `추가 회의를 시작할게요. ${prompt ? `"${prompt.length > 80 ? `${prompt.slice(0, 80)}…` : prompt}"을 중심으로 다시 이야기해 봐요.` : "새 자료를 함께 보며 다시 이야기해 봐요."}`, phase: extra[0], turn: m.sessionStart + 1 });
   showTab("log"); updateComposer();
-  requestAnimationFrame(() => logPane().lastElementChild?.scrollIntoView({ block: "end" }));
+  requestAnimationFrame(() => { const last = logPane().lastElementChild; if (last) stickLog(last, false); });
   runFrom();
 }
 // ───── 회의 결과: 지금 화면 모습 그대로 한 장짜리 결과 페이지로 저장·공유 ─────
@@ -2520,7 +2554,7 @@ function updateComposer() {
 function addUserMsg(text, to) {
   const el = document.createElement("article"); el.className = "cmt me";
   el.innerHTML = `<span class="ava-fb" style="--t:#0A0A0A;--c:#FFFFFF">나</span><div><div class="meta"><b>나</b><span class="to">→ ${esc(S.agents[to].name)}</span><span class="eyebrow">Follow-up</span></div><div class="text">${esc(text)}</div></div>`;
-  logPane().appendChild(el); el.scrollIntoView({ block: "end", behavior: "smooth" });
+  logPane().appendChild(el); stickLog(el);
 }
 async function askFollowup() {
   const q = $("#cp-text").value.trim(); if (!q || S.fuBusy) return;
@@ -3271,10 +3305,27 @@ $("#btn-wrap").onclick = wrapUpMeeting;
 $("#me-mbti").insertAdjacentHTML("beforeend", MBTI.map((t) => `<option value="${t}">${t}</option>`).join(""));
 $("#me-on").onchange = () => setMe({ on: $("#me-on").checked });
 $("#me-edit").onclick = () => openMe("me");
+$("#pane-log").addEventListener("scroll", () => {
+  const p = $("#pane-log"), near = p.scrollHeight - p.scrollTop - p.clientHeight < 140;
+  if (near) { logPinned = true; if (logUnseen) { logUnseen = 0; drawLogNew(); } }
+  else if (Date.now() - logAutoAt > 900 || Date.now() - logUserAt < 1500) logPinned = false;   // 사용자가 직접 올렸을 때만 '읽는 중'으로 봐요
+}, { passive: true });
+for (const ev of ["wheel", "touchmove", "pointerdown", "keydown"]) $("#pane-log").addEventListener(ev, () => { logUserAt = Date.now(); }, { passive: true });
+// 회의 중이거나 폰 참여 방이 열려 있으면 화면이 꺼지지 않게 해요 (진행 화면이 꺼지면 회의가 멈춰요)
+let wake = null;
+async function keepAwake() {
+  const need = !!room || S.running;
+  try {
+    if (need && !wake && "wakeLock" in navigator && !document.hidden) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); }
+    else if (!need && wake) { const w = wake; wake = null; await w.release(); }
+  } catch {}
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) keepAwake(); });
+$("#room-qr").onclick = () => { const q = $("#room-qr"), big = q.dataset.big !== "1"; q.dataset.big = big ? "1" : ""; q.style.width = q.style.height = big ? "min(72vw, 58vh, 440px)" : "148px"; };
 $("#btn-history").onclick = openHistory;
 $("#hist-clear").onclick = async () => { if (!(await askConfirm("지난 회의를 모두 지울까요?", "이 기기에 저장된 회의 기록이 모두 사라져요. 되돌릴 수 없어요.", "모두 지우기"))) return; await histStore("readwrite", (st) => st.clear()).catch(() => {}); openHistory(); };
 $("#room-open").onclick = openRoom; $("#room-pill").onclick = openRoom;
-$("#room-close").onclick = () => { closeRoom(); toast("방을 닫았어요. 폰에서는 더 들어올 수 없어요."); };
+$("#room-close").onclick = $("#room-off").onclick = () => { closeRoom(); toast("폰 참여를 껐어요. 이 화면에서 이름을 골라 말하는 방식으로 돌아왔어요."); };
 $("#room-copy").onclick = async () => { try { await navigator.clipboard.writeText(roomUrl()); toast("주소를 복사했어요."); } catch { toast(roomUrl()); } };
 try { const r = JSON.parse(sessionStorage.getItem(ROOM_KEY) || "null"); if (r?.code && r?.hostToken) { room = { ...r, taken: {} }; startRoom(); } } catch {}   // 새로고침해도 열어 둔 방은 이어져요
 $("#ans-format").oninput = () => { saveSettings({ answer: { ...(loadSettings().answer || {}), format: $("#ans-format").value.slice(0, 300) } }); drawAnswer(); };

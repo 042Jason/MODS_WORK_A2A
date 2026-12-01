@@ -43,17 +43,18 @@ async function push(key, val) {   // 우편함에 넣기 (넘치면 오래된 �
   else memSet(key, JSON.stringify([...(JSON.parse(memGet(key) || "[]")), s].slice(-MAX_INBOX)));
 }
 // 진행 화면의 한 번 요청: 진행 화면인지 확인하고, 상황을 올리고, 우편함을 비우며 가져와요 (명령 한 번으로 끝나게 스크립트로)
-async function hostSync(code, hostToken, state) {
-  const s = JSON.stringify(state);
+// extra(회의록 전체·결론)는 바뀌었을 때만 함께 와요. 매번 보내면 2초마다 큰 덩어리를 쓰게 돼요.
+async function hostSync(code, hostToken, state, extra) {
+  const s = JSON.stringify(state), x = extra ? JSON.stringify(extra) : "";
   if (useRedis()) {
-    const [meta, items] = await redis(["EVAL", "local m=redis.call('GET',KEYS[1]); if not m then return {'gone',{}} end; if cjson.decode(m).host ~= ARGV[3] then return {'deny',{}} end; redis.call('SET',KEYS[2],ARGV[1],'EX',ARGV[2]); redis.call('EXPIRE',KEYS[1],ARGV[2]); local v=redis.call('LRANGE',KEYS[3],0,-1); redis.call('DEL',KEYS[3]); return {m,v}",
-      "3", K(code, "meta"), K(code, "state"), K(code, "inbox"), s, String(TTL), String(hostToken || "")]);
+    const [meta, items] = await redis(["EVAL", "local m=redis.call('GET',KEYS[1]); if not m then return {'gone',{}} end; if cjson.decode(m).host ~= ARGV[3] then return {'deny',{}} end; redis.call('SET',KEYS[2],ARGV[1],'EX',ARGV[2]); redis.call('EXPIRE',KEYS[1],ARGV[2]); if ARGV[4] ~= '' then redis.call('SET',KEYS[4],ARGV[4],'EX',ARGV[2]) else redis.call('EXPIRE',KEYS[4],ARGV[2]) end; local v=redis.call('LRANGE',KEYS[3],0,-1); redis.call('DEL',KEYS[3]); return {m,v}",
+      "4", K(code, "meta"), K(code, "state"), K(code, "inbox"), K(code, "extra"), s, String(TTL), String(hostToken || ""), x]);
     if (meta === "gone" || meta === "deny") return { err: meta };
     return { meta: JSON.parse(meta), items: (items || []).map((x) => JSON.parse(x)) };
   }
   const raw = memGet(K(code, "meta")); if (!raw) return { err: "gone" };
   const meta = JSON.parse(raw); if (!same(meta.host, hostToken)) return { err: "deny" };
-  memSet(K(code, "state"), s); memSet(K(code, "meta"), raw);
+  memSet(K(code, "state"), s); memSet(K(code, "meta"), raw); if (x) memSet(K(code, "extra"), x);
   const items = JSON.parse(memGet(K(code, "inbox")) || "[]").map((x) => JSON.parse(x)); mem.delete(K(code, "inbox"));
   return { meta, items };
 }
@@ -67,8 +68,23 @@ function cleanState(st = {}) {
     seats: (Array.isArray(st.seats) ? st.seats : []).filter((s) => SEATS.includes(s?.id)).slice(0, 4).map((s) => ({ id: s.id, name: clip(s.name, 12) })),
     ask: st.ask && SEATS.includes(st.ask.who) ? { who: st.ask.who, from: clip(st.ask.from, 12), q: clip(st.ask.q, 300) } : null,
     hand: SEATS.includes(st.hand) ? st.hand : null,
-    last: (Array.isArray(st.last) ? st.last : []).slice(-6).map((t) => ({ speaker: clip(t?.speaker, 24), text: clip(t?.text, 400) })),
-    headline: clip(st.headline, 200),
+    headline: clip(st.headline, 200), xv: clip(st.xv, 40),   // xv: 회의록·결론이 바뀔 때마다 달라지는 표시
+  };
+}
+// 회의록 전체(최근 80개)와 끝난 뒤의 결론. 폰에서는 글자로만 그려요(HTML은 받지 않아요)
+function cleanExtra(x) {
+  if (!x || typeof x !== "object") return null;
+  const items = (arr) => (Array.isArray(arr) ? arr : []).slice(0, 12).map((i) => ({ title: clip(i?.title, 300), by: clip(i?.by, 24), detail: clip(i?.detail, 500), where: clip(i?.where, 60) })).filter((i) => i.title);
+  const v = x.review;
+  return {
+    log: (Array.isArray(x.log) ? x.log : []).slice(-80).map((t) => ({ speaker: clip(t?.speaker, 24), text: clip(t?.text, 700), kind: ["agent", "mod", "me", "user"].includes(t?.kind) ? t.kind : "agent" })),
+    review: v && typeof v === "object" ? {
+      label: clip(v.label, 20), verdict: clip(v.verdict, 60), headline: clip(v.headline, 400), tone: ["positive", "mixed", "negative"].includes(v.tone) ? v.tone : "mixed",
+      blocks: (Array.isArray(v.blocks) ? v.blocks : []).slice(0, 5).map((b) => ({ title: clip(b?.title, 30), items: items(b?.items) })),
+      badges: (Array.isArray(v.badges) ? v.badges : []).slice(0, 10).map((b) => ({ to: clip(b?.to, 14), name: clip(b?.name, 20), reason: clip(b?.reason, 200) })),
+      decision: clip(v.decision, 80), score: Number.isFinite(v.score) ? Math.round(v.score) : null,
+      rows: (Array.isArray(v.rows) ? v.rows : []).slice(0, 8).map((r) => ({ label: clip(r?.label, 20), value: Number.isFinite(r?.value) ? Math.round(r.value) : null })),
+    } : null,
   };
 }
 
@@ -83,6 +99,7 @@ export default async function handler(req, res) {
       const c = newCode(), hostToken = newToken();
       await setJSON(K(c, "meta"), { host: hostToken, seats: {}, made: Date.now() });
       await setJSON(K(c, "state"), cleanState(b.state));
+      const x0 = cleanExtra(b.extra); if (x0) await setJSON(K(c, "extra"), x0);
       return res.status(200).json({ code: c, hostToken });
     }
     if (!code) return res.status(400).json({ error: "방 코드를 적어 주세요." });
@@ -92,14 +109,14 @@ export default async function handler(req, res) {
         const m = await getJSON(K(code, "meta"));
         if (m && same(m.host, b.hostToken) && m.seats?.[b.kick]) { delete m.seats[b.kick]; await setJSON(K(code, "meta"), m); }
       }
-      const r = await hostSync(code, b.hostToken, cleanState(b.state));
+      const r = await hostSync(code, b.hostToken, cleanState(b.state), cleanExtra(b.extra));
       if (r.err === "gone") return res.status(404).json({ error: "방이 닫혔어요. 다시 열어 주세요.", gone: true });
       if (r.err) return res.status(403).json({ error: "진행 화면만 할 수 있어요." });
       return res.status(200).json({ items: r.items, taken: taken(r.meta) });
     }
     if (b.op === "close") {
       const meta = await getJSON(K(code, "meta"));
-      if (meta && same(meta.host, b.hostToken)) { if (useRedis()) await redis(["DEL", K(code, "meta"), K(code, "state"), K(code, "inbox")]); else ["meta", "state", "inbox"].forEach((p) => mem.delete(K(code, p))); }
+      if (meta && same(meta.host, b.hostToken)) { if (useRedis()) await redis(["DEL", K(code, "meta"), K(code, "state"), K(code, "inbox"), K(code, "extra")]); else ["meta", "state", "inbox", "extra"].forEach((p) => mem.delete(K(code, p))); }
       return res.status(200).json({ ok: true });
     }
 
@@ -108,7 +125,9 @@ export default async function handler(req, res) {
     const state = state0 || cleanState();
 
     if (b.op === "state") {    // 폰: 지금 상황 보기
-      return res.status(200).json({ state, taken: taken(meta), you: seatOf(meta, b.token) });
+      // 회의록·결론은 폰이 가진 것(have)과 다를 때만 함께 보내요
+      const extra = state.xv && state.xv !== String(b.have || "") ? await getJSON(K(code, "extra")) : undefined;
+      return res.status(200).json({ state, taken: taken(meta), you: seatOf(meta, b.token), ...(extra ? { extra } : {}) });
     }
     if (b.op === "join") {     // 폰: 자리 고르기
       const seat = SEATS.includes(b.seat) ? b.seat : null;

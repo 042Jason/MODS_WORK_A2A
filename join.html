@@ -51,7 +51,20 @@ textarea.inp{resize:none;min-height:88px}
 .quick::-webkit-scrollbar{display:none}
 .quick button{flex:none;border:1px solid var(--hair);background:#fff;border-radius:999px;padding:8px 13px;font-size:14px;white-space:nowrap;min-height:40px}
 .quick button.on{background:#FFD43B;border-color:var(--ink);font-weight:650}
-.log{display:grid;gap:10px;margin-top:6px}
+.back{border:1.5px solid var(--ink);background:#fff;border-radius:999px;min-height:36px;padding:4px 12px 4px 9px;font-size:13.5px;font-weight:650;display:inline-flex;align-items:center;gap:4px}
+.logbox{position:relative}
+.log{display:grid;gap:10px;margin-top:8px;max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-right:2px}
+.log .mod b{color:var(--navy)}
+.lognew{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);border:0;background:var(--ink);color:#fff;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:650;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+.rv h2{font-size:24px;letter-spacing:-.02em;line-height:1.25;margin:2px 0 6px}
+.rv h3{font-size:14px;margin:16px 0 6px;display:flex;gap:6px;align-items:baseline}
+.rv .it{border-top:1px solid var(--hair);padding:8px 0;font-size:14.5px;overflow-wrap:anywhere}
+.rv .it small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.rv .by{display:inline-block;font-size:11.5px;border:1px solid var(--ink);border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:1px}
+.rv .aw{border:1.5px solid var(--ink);border-radius:14px;padding:10px 12px;margin-top:8px;font-size:14px}
+.rv .aw.mine{background:#FFF4B8}
+.rv .bar{height:8px;border-radius:999px;background:var(--hair);overflow:hidden;margin-top:3px}
+.rv .bar i{display:block;height:100%;background:var(--navy)}
 .log div{font-size:14.5px;overflow-wrap:anywhere}
 .log b{display:block;font-size:12.5px;color:var(--muted);font-weight:600}
 .log .mine{background:var(--soft);border-radius:12px;padding:8px 10px}
@@ -62,7 +75,7 @@ textarea.inp{resize:none;min-height:88px}
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><b>Ensembly</b><span class="eyebrow">폰으로 참여</span><span class="spacer"></span><span class="chip" id="code-chip" hidden></span></div>
+  <div class="top"><button class="back" id="back" type="button" aria-label="뒤로 가기"><span aria-hidden="true">←</span>뒤로</button><b>Ensembly</b><span class="eyebrow">폰으로 참여</span><span class="spacer"></span><span class="chip" id="code-chip" hidden></span></div>
 
   <!-- 1. 방 코드 -->
   <section class="card" id="v-code" hidden>
@@ -85,6 +98,7 @@ textarea.inp{resize:none;min-height:88px}
   <!-- 3. 회의 -->
   <section id="v-room" hidden>
     <div class="status"><span class="eyebrow" id="st-eyebrow">대기 중</span><p id="st-topic">진행 화면에서 회의를 시작하면 여기에 보여요.</p></div>
+    <div class="card rv" id="rv" hidden style="margin-top:12px"></div>
     <div class="card ask" id="ask" hidden style="margin-top:12px">
       <div class="who"><b id="ask-from">사회자</b> 님이 <b id="ask-me">나</b> 님께 물어요</div>
       <div class="q" id="ask-q"></div>
@@ -92,7 +106,7 @@ textarea.inp{resize:none;min-height:88px}
       <div class="row" style="margin-top:10px"><button class="pill" id="ask-skip">이번엔 넘기기</button><span class="spacer"></span><button class="pill dark" id="ask-send">답하기</button></div>
     </div>
     <div class="card" id="say" style="margin-top:12px">
-      <div class="row" style="margin-bottom:8px"><span class="ava" id="me-ava">나</span><b id="me-name">나</b><span class="spacer"></span><button class="pill" id="leave" style="min-height:36px;padding:6px 12px;font-size:13px">자리 바꾸기</button></div>
+      <div class="row" style="margin-bottom:8px"><span class="ava" id="me-ava">나</span><b id="me-name">나</b><span class="spacer"></span><button class="pill" id="leave" style="min-height:36px;padding:6px 12px;font-size:13px">자리에서 나가기</button></div>
       <div class="quick" id="quick">
         <button type="button" data-say="좋아요, 그 방향에 동의해요.">👍 동의해요</button>
         <button type="button" data-say="그 부분은 근거가 조금 더 궁금해요.">🤔 근거가 궁금해요</button>
@@ -103,7 +117,8 @@ textarea.inp{resize:none;min-height:88px}
       <textarea class="inp" id="say-text" maxlength="300" placeholder="회의에 한마디 하기" enterkeyhint="send"></textarea>
       <div class="row" style="margin-top:10px"><p class="help" id="say-help" style="flex:1"></p><button class="pill dark" id="say-send">말하기</button></div>
     </div>
-    <div class="card" style="margin-top:12px"><span class="eyebrow">최근 발언</span><div class="log" id="log"><p class="help">아직 발언이 없어요.</p></div></div>
+    <div class="card logbox" style="margin-top:12px"><div class="row"><span class="eyebrow">회의록</span><span class="spacer"></span><span class="eyebrow" id="log-n"></span></div>
+      <div class="log" id="log"><p class="help">아직 발언이 없어요.</p></div><button class="lognew" id="log-new" type="button" hidden></button></div>
   </section>
 
   <section class="card" id="v-gone" hidden>
@@ -112,6 +127,7 @@ textarea.inp{resize:none;min-height:88px}
     <div class="row" style="margin-top:14px"><button class="pill" id="gone-retry">다른 코드로 들어가기</button></div>
   </section>
 </div>
+<div class="toast" id="net" role="status" style="bottom:auto;top:calc(10px + env(safe-area-inset-top));background:#B42318">연결이 불안정해요. 다시 연결하는 중이에요…</div>
 <div class="toast" id="toast" role="status"></div>
 <script>
 // 폰 참여 화면: 방 코드로 들어와 자리를 고르고, 답하기·한마디·발언 신청을 진행 화면으로 보내요. 키나 비밀값은 다루지 않아요.
@@ -121,6 +137,7 @@ const COLOR = { me: "#3B3486", me2: "#1F5F4A", me3: "#8A4B14", me4: "#8A1F4B" };
 const STATUS = { idle: "주제를 정하는 중", ready: "곧 시작해요", running: "회의 중", paused: "잠시 멈춤", done: "회의가 끝났어요" };
 let code = (location.pathname.match(/^\/j\/([A-Za-z0-9]+)/)?.[1] || new URLSearchParams(location.search).get("room") || "").toUpperCase();
 let token = "", seat = null, pick = null, state = null, taken = {}, timer = null, answered = "", busy = false;
+let extra = { log: [], review: null }, have = "", shown = 0, unseen = 0, view = "v-code", fails = 0;
 const KEY = () => `ensembly.room.${code}`;
 function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 2600); }
 async function api(op, extra = {}) {
@@ -129,7 +146,7 @@ async function api(op, extra = {}) {
   if (!r.ok) { const e = new Error(j.error || "연결이 잠시 끊겼어요."); e.gone = j.gone; e.rejoin = j.rejoin; e.status = r.status; throw e; }
   return j;
 }
-function show(id) { for (const v of ["v-code", "v-seat", "v-room", "v-gone"]) $(`#${v}`).hidden = v !== id; $("#code-chip").hidden = !code || id === "v-code"; $("#code-chip").textContent = code; }
+function show(id) { view = id; for (const v of ["v-code", "v-seat", "v-room", "v-gone"]) $(`#${v}`).hidden = v !== id; $("#code-chip").hidden = !code || id === "v-code"; $("#code-chip").textContent = code; }
 function save() { try { localStorage.setItem(KEY(), JSON.stringify({ token })); } catch {} }
 function load() { try { token = JSON.parse(localStorage.getItem(KEY()) || "{}").token || ""; } catch { token = ""; } }
 
@@ -156,18 +173,47 @@ function drawRoom() {
   $("#say-send").disabled = !live; $("#hand").disabled = !live; $("#quick").querySelectorAll("[data-say]").forEach((b) => (b.disabled = !live));
   $("#say-help").textContent = live ? "" : st.status === "done" ? "회의가 끝났어요." : "회의가 시작되면 말할 수 있어요.";
   $("#hand").classList.toggle("on", st.hand === seat);
-  const last = st.last || [];
-  $("#log").innerHTML = last.length ? last.slice().reverse().map((t) => `<div class="${t.speaker.startsWith(me.name + "(") ? "mine" : ""}"><b>${esc(t.speaker)}</b>${esc(t.text)}</div>`).join("") : `<p class="help">아직 발언이 없어요.</p>`;
+  drawLog(me.name); drawReview(me.name);
+}
+// 회의록: 처음부터 차례대로 쌓이고, 위로 올려 읽는 동안에는 끌어내리지 않아요. 새 발언은 버튼으로 알려 줘요.
+const atBottom = () => { const el = $("#log"); return el.scrollHeight - el.scrollTop - el.clientHeight < 60; };
+function drawLog(myName) {
+  const el = $("#log"), log = extra.log || [];
+  $("#log-n").textContent = log.length ? `${log.length}개` : "";
+  if (log.length === shown && el.dataset.sig === String(log.length) + (log.at(-1)?.text || "").length) return;
+  const stick = shown === 0 || atBottom(), added = Math.max(0, log.length - shown), top = el.scrollTop;
+  el.innerHTML = log.length ? log.map((t) => `<div class="${t.kind === "me" && t.speaker.startsWith(myName + "(") ? "mine" : t.kind === "mod" ? "mod" : ""}"><b>${esc(t.speaker)}</b>${esc(t.text)}</div>`).join("") : `<p class="help">아직 발언이 없어요.</p>`;
+  el.dataset.sig = String(log.length) + (log.at(-1)?.text || "").length;
+  if (log.length < shown) unseen = 0;   // 새 회의로 바뀜
+  shown = log.length;
+  if (stick) { el.scrollTop = el.scrollHeight; unseen = 0; } else { el.scrollTop = top; unseen += added; }
+  $("#log-new").hidden = !unseen; $("#log-new").textContent = `새 발언 ${unseen}개 ↓`;
+}
+// 회의가 끝나면 진행 화면의 결론을 폰에서도 그대로 읽을 수 있어요 (글자로만 그려요)
+function drawReview(myName) {
+  const v = state?.status === "done" ? extra.review : null, el = $("#rv");
+  el.hidden = !v; if (!v) { el.dataset.sig = ""; return; }
+  const sig = JSON.stringify(v).length + v.verdict + v.decision; if (el.dataset.sig === sig) return; el.dataset.sig = sig;
+  const mine = (v.badges || []).filter((b) => b.to === myName), others = (v.badges || []).filter((b) => b.to !== myName);
+  el.innerHTML = `<span class="eyebrow">${esc(v.label || "결론")}</span><h2>${esc(v.verdict)}</h2><p>${esc(v.headline)}</p>
+    ${v.decision ? `<div class="aw mine"><b>결정</b> ${esc(v.decision)}</div>` : ""}
+    ${mine.length ? `<h3>내가 받은 배지</h3>${mine.map((b) => `<div class="aw mine"><b>🏅 ${esc(b.name)}</b><br>${esc(b.reason)}</div>`).join("")}` : ""}
+    ${(v.blocks || []).filter((b) => b.items.length).map((b) => `<h3>${esc(b.title)} <span class="eyebrow">${b.items.length}개</span></h3>${b.items.map((i) => `<div class="it">${i.where ? `<span class="eyebrow">${esc(i.where)}</span> ` : ""}${esc(i.title)}${i.by ? `<span class="by">${esc(i.by)}</span>` : ""}${i.detail ? `<small>${esc(i.detail)}</small>` : ""}</div>`).join("")}`).join("")}
+    ${others.length ? `<h3>오늘의 배지</h3>${others.map((b) => `<div class="aw"><b>${esc(b.name)}</b> · ${esc(b.to)}<br>${esc(b.reason)}</div>`).join("")}` : ""}
+    ${v.score != null ? `<h3>회의 품질 점수 <span class="eyebrow">${v.score}점</span></h3>${(v.rows || []).filter((r) => r.value != null).map((r) => `<div class="it" style="border:0;padding:5px 0">${esc(r.label)} <span class="eyebrow">${r.value}</span><div class="bar"><i style="width:${Math.max(0, Math.min(100, r.value))}%"></i></div></div>`).join("")}` : ""}`;
+  el.scrollIntoView({ block: "start", behavior: "smooth" }); try { navigator.vibrate?.(80); } catch {}
 }
 async function refresh() {
   if (!code || busy || document.hidden) return;
   try {
-    const r = await api("state");
-    state = r.state; taken = r.taken || {};
+    const r = await api("state", { have });
+    state = r.state; taken = r.taken || {}; fails = 0; $("#net").classList.remove("on");
+    if (r.extra) { extra = { log: r.extra.log || [], review: r.extra.review || null }; have = state.xv || ""; }
     if (r.you) { seat = r.you; show("v-room"); drawRoom(); }
     else { if (seat) toast("자리가 비워졌어요. 다시 골라 주세요."); seat = null; show("v-seat"); drawSeats(); }
   } catch (e) {
-    if (e.gone) { stop(); $("#gone-text").textContent = e.message; show("v-gone"); }
+    if (e.gone) { stop(); $("#net").classList.remove("on"); $("#gone-text").textContent = e.message; show("v-gone"); }
+    else if (++fails >= 2) $("#net").classList.add("on");   // 두 번 연달아 실패하면 알려요. 연결되면 저절로 사라져요
   }
 }
 function start() { stop(); refresh(); timer = setInterval(refresh, 2500); }
@@ -192,8 +238,16 @@ $("#ask-skip").onclick = async () => { const q = state?.ask?.q || ""; if (await 
 $("#say-send").onclick = async () => { const t = $("#say-text").value.trim(); if (!t) return; if (await send("say", t)) { $("#say-text").value = ""; toast("보냈어요. 곧 회의에 반영돼요."); } };
 $("#quick").querySelectorAll("[data-say]").forEach((b) => (b.onclick = async () => { if (await send("say", b.dataset.say)) toast("보냈어요."); }));
 $("#hand").onclick = async () => { const on = !$("#hand").classList.contains("on"); if (await send("hand", "", { on })) { $("#hand").classList.toggle("on", on); toast(on ? "발언을 신청했어요. 다음 차례에 사회자가 불러 줄 거예요." : "발언 신청을 취소했어요."); } };
-$("#leave").onclick = async () => { try { await api("leave"); } catch {} token = ""; seat = null; pick = null; try { localStorage.removeItem(KEY()); } catch {} refresh(); };
+$("#leave").onclick = async () => { try { await api("leave"); } catch {} token = ""; seat = null; pick = null; try { localStorage.removeItem(KEY()); } catch {} toast("자리에서 나왔어요. 다시 고를 수 있어요."); seat = null; await refresh(); };
 $("#gone-retry").onclick = () => { code = ""; history.replaceState(null, "", "/join.html"); show("v-code"); };
+$("#log").addEventListener("scroll", () => { if (unseen && atBottom()) { unseen = 0; $("#log-new").hidden = true; } }, { passive: true });
+$("#log-new").onclick = () => { const el = $("#log"); el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); unseen = 0; $("#log-new").hidden = true; };
+// 뒤로 가기: 회의 화면 → 자리 고르기 → 방 코드 → 회의실 첫 화면. 잘못 들어왔을 때 한 단계씩 되돌아가요.
+$("#back").onclick = async () => {
+  if (view === "v-room") { if (state?.ask?.who === seat && !confirm("지금 질문을 받고 있어요. 자리에서 나갈까요?")) return; $("#leave").click(); return; }
+  if (view === "v-seat" || view === "v-gone") { stop(); code = ""; token = ""; seat = null; pick = null; extra = { log: [], review: null }; have = ""; shown = 0; history.replaceState(null, "", "/join.html"); $("#code-in").value = ""; show("v-code"); return; }
+  location.href = "/";
+};
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
 if (code) { load(); start(); } else show("v-code");
