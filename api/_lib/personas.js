@@ -90,6 +90,7 @@ export const PERSONAS = {
       quote: "근거가 뭐죠? 그것부터 확인해 보죠.", special: "근거 없는 주장 잡아내기", weakness: "근거 없이 부풀린 이야기" },
     name: "민서",
     title: "깐깐한 검증가",
+    search: "주장을 뒷받침하거나 반박하는 통계·연구·공식 자료",   // 검색 도구를 쓸 때 이 사람이 주로 찾아보는 것
     color: "#B4431B",
     tint: "#F3C9B6",
     vendor: "Anthropic",
@@ -111,6 +112,7 @@ export const PERSONAS = {
       quote: "그래서 핵심이 뭔데요?", special: "핵심 쟁점과 우선순위 정리", weakness: "끝없는 세부 사항 논쟁" },
     name: "나래",
     title: "큰 그림 전략가",
+    search: "비슷한 정책·사업의 선례와 다른 기관·나라의 사례",   // 검색 도구를 쓸 때 이 사람이 주로 찾아보는 것
     color: "#5A3FC0",
     tint: "#C5B0F4",
     vendor: "OpenAI",
@@ -131,6 +133,7 @@ export const PERSONAS = {
       quote: "솔직히 저라면 이 얘기 듣고 헷갈릴 것 같아요.", special: "듣는 사람 입장에서 다시 보기", weakness: "설명 없는 어려운 말" },
     name: "도윤",
     title: "공감 대변인",
+    search: "당사자·현장의 반응, 설문과 여론, 실제 사용자 경험",   // 검색 도구를 쓸 때 이 사람이 주로 찾아보는 것
     color: "#1F7A43",
     tint: "#C8E6CD",
     vendor: "NVIDIA",
@@ -151,6 +154,7 @@ export const PERSONAS = {
       quote: "그 주장은 조건이 하나 붙어야 해요.", special: "숨은 전제와 논리 비약 찾기", weakness: "상관을 인과처럼 말하기" },
     name: "현우",
     title: "논리 점검가",
+    search: "용어의 정확한 정의, 제도·법령·절차의 실제 내용",   // 검색 도구를 쓸 때 이 사람이 주로 찾아보는 것
     color: "#587311",
     tint: "#DCEEB1",
     vendor: "Mistral",
@@ -171,6 +175,7 @@ export const PERSONAS = {
       quote: "다들 동의하는데, 정말 빠진 건 없을까요?", special: "합의에 숨은 위험·누락·모순 찾기", weakness: "충분히 따져 보지 않은 빠른 합의" },
     name: "하율",
     title: "레드팀",
+    search: "실패 사례, 부작용, 반대 측의 가장 강한 근거",   // 검색 도구를 쓸 때 이 사람이 주로 찾아보는 것
     color: "#B8325E",
     tint: "#EFD4D4",
     vendor: "Amazon",
@@ -232,7 +237,7 @@ export function agentCard(persona, baseUrl) {
         uri: "urn:a2a-meeting-room:persona",
         description: "회의실 화면 표시 정보와 기본 모델",
         required: false,
-        params: { shortName: persona.name, title: persona.title, color: persona.color, tint: persona.tint,
+        params: { shortName: persona.name, title: persona.title, search: persona.search || "", color: persona.color, tint: persona.tint,
                   avatarFace: `${baseUrl}/vendor/avatars/${persona.id}-face.png`,
                   vendor: persona.vendor, defaultModel: defaultModelOf(persona), sharedModel: sharedModelOf(persona), profile: persona.profile },
       }],

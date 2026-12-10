@@ -16,6 +16,7 @@ import { chatJSON, resolveKey } from "./_lib/llm.js";
 import { mockBaseline, mockFollowup, mockJudge, mockMember, mockModerate, mockSummary } from "./_lib/mock.js";
 import { openState, sealState } from "./_lib/state.js";
 import { SHARED_MAX_TURNS, passcodeOk } from "./_lib/auth.js";
+import { trialOn, trialTake, TRIAL_MAX_TURNS } from "./_lib/trial.js";
 
 const uid = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
@@ -69,6 +70,12 @@ const usersOf = (input) => (Array.isArray(input?.users) && input.users.length ? 
   .filter((u) => u?.name).slice(0, 4).map((u) => ({ name: String(u.name).slice(0, 12), title: String(u.title || "").slice(0, 30), about: String(u.about || "").slice(0, 300) }));
 const usersLine = (us) => us.map(userLine).join(", ");
 const usersIntro = (us) => (us.length ? `\n[사용자 참석] ${usersLine(us)}도 이 회의에 함께합니다.${us.filter((u) => u.about).map((u) => ` ${u.name} 소개: ${u.about}`).join("")} 회의록에는 '이름(사용자)'로 나옵니다.` : "");
+// 사용자가 AI 의견을 듣기 전에 먼저 적은 생각. 사회자가 이걸 붙잡고 '생각이 어떻게 달라졌는지'를 묻게 해요 (답을 알려 주는 대신 스스로 설명하게)
+const firstThoughts = (input) => {
+  const list = (Array.isArray(input?.userStances) ? input.userStances : []).filter((s) => s?.name && s?.text).slice(0, 4);
+  return list.length ? `\n[사용자의 처음 생각] AI 의견을 듣기 전에 적은 것입니다.\n${list.map((s) => `- ${String(s.name).slice(0, 12)}: "${String(s.text).slice(0, 240)}"${s.conf ? ` (확신 ${Math.max(1, Math.min(5, +s.conf || 0))}/5)` : ""}`).join("\n")}
+ask_user로 사용자에게 물을 때는 이 처음 생각과 지금까지 나온 의견·반론을 연결해서, 생각이 어떻게 달라졌는지 또는 왜 그대로인지 스스로 설명하게 하는 질문을 우선하세요. 정답을 알려 주거나 한쪽으로 유도하지 말고, 사용자의 처음 생각을 깎아내리지도 마세요.` : "";
+};
 const spokeUsers = (us, transcript) => us.filter((u) => transcript.some((t) => t.role === "me" && String(t.speaker || "").startsWith(u.name)));
 // ── 회의 방식: 자료 검토(review) / 자유 토론(free) / 아이디어 회의(idea) ─────────────
 // 자료 없이 생각을 나누는 회의에서 근거·숫자를 따지면 대화가 딱딱해져요. 방식에 따라 말하는 법과 라운드 성격을 바꿔요.
@@ -278,7 +285,7 @@ async function moderate(llm, persona, input, state) {
 [지금까지 회의록]
 ${transcriptText(transcript)}
 
-[이번 회의 참석자] ${attendeeLine(attendees)}${US.length ? `, ${usersLine(US)}` : ""}${usersIntro(US)}
+[이번 회의 참석자] ${attendeeLine(attendees)}${US.length ? `, ${usersLine(US)}` : ""}${usersIntro(US)}${firstThoughts(input)}
 [진행 상황] 전체 ${totalTurns}턴 중 ${turn}번째 발언 차례. ${phaseGuide(phase, styleOf(input))}${styleOf(input) === "review" ? "" : `\n${MOD_STYLE[styleOf(input)]}`}
 ${flow}
 이번에 말할 수 있는 사람(eligible): ${pool.map((id) => `${id}(${PERSONAS[id].name})`).join(", ")}
@@ -427,7 +434,7 @@ async function reviewTurn(llm, persona, input, state) {
   const US = usersOf(input);
   // 답변 형식 요청·근거 표기·웹 검색 증강 (설정에서 켠 경우에만)
   const format = String(input.format || "").trim().slice(0, 300);
-  const cite = Boolean(input.cite), web = Boolean(input.web) && Boolean(llm.webOk) && !llm.mock;
+  const cite = Boolean(input.cite), web = Boolean(input.web) && Boolean(llm.webOk) && !llm.mock ? "tool" : false;
   const hasDoc = Boolean(document?.text);
   const citations = [];
   const A = agendaParts(input, 36000, { query: `${input.issue || ""} ${request?.text || ""} ${recentText(transcript, 3)}`, k: persona.id === "critic" ? 7 : 4 });
@@ -450,7 +457,7 @@ ${state.notes || "(아직 없음)"}
 ${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당신 관점에서 가장 중요한 한 가지부터 말하세요." : "주제를 듣고 가장 먼저 떠오른 생각을 편하게 말하세요.") : "지난 메모와 다른 사람 발언을 참고해, 이미 한 말은 반복하지 마세요."}${format ? `
 [답변 형식 요청] 사용자가 발언 형식을 이렇게 요청했습니다: "${format}". JSON 구조와 회의 규칙은 그대로 지키고, utterance 안에서 이 형식을 따르세요(필요하면 6문장까지 괜찮습니다).` : ""}${cite ? `
 [근거 표기] utterance의 핵심 주장에는 근거를 대고, JSON에 "sources" 배열을 1~3개 덧붙이세요: [{"claim": "뒷받침하는 주장 (25자 이내)", "title": "자료·기관·문헌 이름", "where": "첨부 자료면 쪽·문단, 웹 문서면 URL, 그 밖은 발행처·연도", "type": "doc" | "web" | "memory"}]. doc=이번 회의 첨부 자료, web=이번 요청에 함께 주어진 웹 검색 결과, memory=당신이 기억하는 지식입니다. 웹 검색 결과로 주어지지 않은 URL은 절대 지어내지 마세요. 기억에 의존한 근거는 memory로 적고, 정확한 출처가 확실하지 않으면 title에 아는 만큼만 쓰세요. 근거가 없으면 빈 배열로 둡니다.` : ""}${web ? `
-[웹 검색] 이번 요청에는 웹 검색 결과가 함께 주어집니다. 주제와 관련된 최신 사실·숫자는 검색 결과로 확인하고, 검색 결과와 당신의 기억이 다르면 검색 결과를 따르되 그 사실을 말하세요.` : ""}`,
+[검색 도구] 당신은 웹 검색 도구를 쓸 수 있습니다. 매번 쓰지 마세요. 당신의 역할에 비추어 ${persona.search || "최신 사실과 숫자"}을(를) 확인해야 발언이 탄탄해질 때만 한두 번 검색하세요. 검색했다면 JSON에 "searched": "무엇을 찾아봤는지 (25자 이내)"를 적고, 검색하지 않았다면 빈 문자열로 두세요. 검색 결과와 당신의 기억이 다르면 검색 결과를 따르되 그 사실을 말하세요.` : ""}`,
   });
   const utterance = String(out.utterance || "").trim() || "잠시 생각을 정리해 볼게요.";
   let stance = ["동의", "우려", "보류"].includes(out.stance) ? out.stance : "보류";
@@ -505,7 +512,7 @@ ${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당�
     said: [...(state.said || []), utterance].slice(-6),
     stances: [...(state.stances || []), { turn, stance, confidence, position }],
   };
-  return { text: utterance, data: { stance, confidence, position, ask, wantsUser, phase, refs: A.refs, thoughts: newState.notes, sources, webUsed: web, webHits: citations.length,
+  return { text: utterance, data: { stance, confidence, position, ask, wantsUser, phase, refs: A.refs, thoughts: newState.notes, sources, webUsed: Boolean(web), webHits: citations.length, searched: citations.length ? String(out.searched || "").trim().slice(0, 40) || "웹 검색" : "",
     criterion, changedBecause: shifted && !unjustified ? changedBecause : "", unjustified, redTeamBlocked, objections, resolves }, newState };
 }
 
@@ -582,7 +589,15 @@ export default async function handler(req, res) {
   // 키와 모델 결정
   // 내 키가 있으면 내 키, 없으면 인증키가 맞는 경우에만 공용 키, 그것도 아니면 모의 모드
   const userKey = String(req.headers["x-openrouter-key"] || "").trim() || null;
-  const apiKey = resolveKey(userKey, passcodeOk(req));
+  const passOk = passcodeOk(req);
+  // 체험 모드: 인증키도 내 키도 없으면 하루 한도 안에서만 공용 키를 써요. 한도를 넘으면 모의 답으로 슬쩍 바꾸지 않고 분명히 알려요
+  let trial = null;
+  if (!userKey && !passOk && trialOn()) {
+    trial = await trialTake(req).catch(() => ({ ok: false, down: true }));
+    if (!trial.ok) return rpcError(res, body.id, -32003, trial.down ? "체험 모드를 잠시 쓸 수 없어요. 잠시 뒤에 다시 해 보거나, 설정에 내 OpenRouter 키를 넣어 주세요."
+      : "오늘 체험 한도를 다 썼어요. 내일 다시 쓸 수 있고, 설정에 내 OpenRouter 키나 인증키를 넣으면 바로 이어서 할 수 있어요.");
+  }
+  const apiKey = resolveKey(userKey, passOk || Boolean(trial?.ok));
   // 내 키: 어떤 허용 모델이든 고를 수 있어요. 공용 키: 저렴한 모델(출력 100만 토큰당 SHARED_MAX_OUT_PRICE달러 이하)만 고를 수 있어요.
   const wanted = String(req.headers["x-agent-model"] || "").trim();
   // 내 키: 허용된 회사 + 추가 회사(MORE_VENDORS)의 모델을 고를 수 있어요. 공용 키: 허용된 회사만.
@@ -605,10 +620,11 @@ export default async function handler(req, res) {
     onFallback: (f) => { llm.fallback = f; } };
 
   const input = msg.parts.find((p) => p.data)?.data || {};
-  // 공용 키로는 회의를 SHARED_MAX_TURNS턴까지만 (토큰 비용 보호)
+  // 공용 키로는 회의를 SHARED_MAX_TURNS턴까지만, 체험 모드는 더 짧게 (토큰 비용 보호)
+  const turnCap = trial ? Math.min(SHARED_MAX_TURNS, TRIAL_MAX_TURNS) : SHARED_MAX_TURNS;
   if (apiKey && !userKey && ["moderate", "review_turn", "summarize"].includes(input.type)
-      && (Number(input.totalTurns) > SHARED_MAX_TURNS || Number(input.turn) > SHARED_MAX_TURNS)) {
-    return rpcError(res, body.id, -32602, `공용 키로는 최대 ${SHARED_MAX_TURNS}턴까지 회의할 수 있어요. 턴 수를 줄이거나 내 API 키를 넣어 주세요.`);
+      && (Number(input.totalTurns) > turnCap || Number(input.turn) > turnCap)) {
+    return rpcError(res, body.id, -32602, `${trial ? "체험 모드로는" : "공용 키로는"} 최대 ${turnCap}턴까지 회의할 수 있어요. 턴 수를 줄이거나 내 API 키를 넣어 주세요.`);
   }
   const ctx = { contextId: msg.contextId || uid(), taskId: msg.taskId || uid() };
   const state = openState(persona.id, msg.metadata?.stateToken);

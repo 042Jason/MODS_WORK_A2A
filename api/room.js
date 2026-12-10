@@ -20,13 +20,13 @@ const K = (code, part) => `ensembly:room:${code}:${part}`;
 
 // ── 저장소 (Redis 명령 몇 개만) ──
 const mem = new Map();   // 로컬용
-async function redis(args) {
+export async function redis(args) {
   const r = await fetch(URL_(), { method: "POST", headers: { Authorization: `Bearer ${TOKEN()}`, "Content-Type": "application/json" }, body: JSON.stringify(args) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw new Error(`저장소 오류: ${j.error || r.status}`);
   return j.result;
 }
-const useRedis = () => Boolean(URL_() && TOKEN());
+export const useRedis = () => Boolean(URL_() && TOKEN());
 const memGet = (k) => { const v = mem.get(k); if (!v) return null; if (v.until < Date.now()) { mem.delete(k); return null; } return v.val; };
 const memSet = (k, val) => mem.set(k, { val, until: Date.now() + TTL * 1000 });
 async function getJSON(key) { const v = useRedis() ? await redis(["GET", key]) : memGet(key); try { return v ? JSON.parse(v) : null; } catch { return null; } }
@@ -66,7 +66,8 @@ function cleanState(st = {}) {
   return {
     at: Date.now(), topic: clip(st.topic, 160), status: ["idle", "ready", "running", "paused", "done"].includes(st.status) ? st.status : "idle", turn: clip(st.turn, 60),
     seats: (Array.isArray(st.seats) ? st.seats : []).filter((s) => SEATS.includes(s?.id)).slice(0, 4).map((s) => ({ id: s.id, name: clip(s.name, 12) })),
-    ask: st.ask && SEATS.includes(st.ask.who) ? { who: st.ask.who, from: clip(st.ask.from, 12), q: clip(st.ask.q, 300) } : null,
+    ask: st.ask && SEATS.includes(st.ask.who) ? { who: st.ask.who, from: clip(st.ask.from, 12), q: clip(st.ask.q, 300), conf: Boolean(st.ask.conf) } : null,
+    reflected: (Array.isArray(st.reflected) ? st.reflected : []).filter((id) => SEATS.includes(id)).slice(0, 4),   // 돌아보기를 이미 적은 자리
     hand: SEATS.includes(st.hand) ? st.hand : null,
     headline: clip(st.headline, 200), xv: clip(st.xv, 40),   // xv: 회의록·결론이 바뀔 때마다 달라지는 표시
   };
@@ -148,9 +149,10 @@ export default async function handler(req, res) {
     if (b.op === "send") {     // 폰: 말하기·답하기·넘기기·발언 신청
       const seat = seatOf(meta, b.token);
       if (!seat) return res.status(403).json({ error: "자리를 먼저 골라 주세요.", rejoin: true });
-      const kind = ["say", "answer", "skip", "hand"].includes(b.kind) ? b.kind : null, text = clip(b.text, MAX_TEXT);
-      if (!kind || ((kind === "say" || kind === "answer") && !text)) return res.status(400).json({ error: "보낼 내용을 적어 주세요." });
-      await push(K(code, "inbox"), { seat, kind, text, on: b.on !== false, at: Date.now() });
+      const kind = ["say", "answer", "skip", "hand", "reflect"].includes(b.kind) ? b.kind : null, text = clip(b.text, MAX_TEXT);
+      const lv = (v) => { const n = Math.round(Number(v)); return n >= 1 && n <= 5 ? n : 0; };   // 확신도·도움 정도 (1~5, 없으면 0)
+      if (!kind || ((kind === "say" || kind === "answer") && !text) || (kind === "reflect" && !text && !lv(b.help))) return res.status(400).json({ error: "보낼 내용을 적어 주세요." });
+      await push(K(code, "inbox"), { seat, kind, text, on: b.on !== false, conf: lv(b.conf), help: lv(b.help), note: clip(b.note, MAX_TEXT), at: Date.now() });
       return res.status(200).json({ ok: true });
     }
     return res.status(400).json({ error: "알 수 없는 요청이에요." });

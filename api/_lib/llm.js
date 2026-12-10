@@ -54,7 +54,8 @@ async function callOnce({ apiKey, model, system, user, temperature, maxTokens, j
         // 추론 모델이 생각하느라 시간을 다 쓰지 않도록 가볍게, 추론 내용은 받지 않음
         ...(lightReasoning ? { reasoning: { effort: "low", exclude: true } } : {}),
         // 웹 검색 증강: OpenRouter 웹 플러그인이 검색 결과를 붙여 주고, 실제로 쓴 문서는 annotations(url_citation)로 돌아와요
-        ...(web ? { plugins: [{ id: "web", max_results: 3 }] } : {}),
+        // web "tool": 모델이 필요하다고 판단할 때만 스스로 검색해요(OpenRouter 서버 도구). "plugin": 예전 방식(매번 한 번 검색), 서버 도구가 안 될 때의 대비책
+        ...(web === "plugin" ? { plugins: [{ id: "web", max_results: 3 }] } : web ? { tools: [{ type: "openrouter:web_search", parameters: { max_results: 3 } }], max_tool_calls: 2 } : {}),
       }),
     });
     const text = await res.text();
@@ -123,7 +124,13 @@ async function chatWithModel({ apiKey, model, system, user, temperature = 0.7, m
   const left = () => { const t = until - Date.now(); if (t < 3000) { const e = new Error("이 모델에 쓸 시간이 다 됐어요."); e.status = 408; throw e; } return t; };
   let content;
   try {
-    content = await callOnce({ ...base, jsonMode: true, lightReasoning: true, timeoutMs: left() });
+    try { content = await callOnce({ ...base, jsonMode: true, lightReasoning: true, timeoutMs: left() }); }
+    catch (e) {
+      // 검색 도구를 받지 않는 모델이면: 예전 플러그인 방식 → 그래도 안 되면 검색 없이 (검색 때문에 발언이 끊기지 않게)
+      if (!(web && e.status === 400) || /deprecat|not a valid model|no endpoints|not found|is not available/i.test(e.message || "")) throw e;
+      try { base.web = "plugin"; content = await callOnce({ ...base, jsonMode: true, lightReasoning: true, timeoutMs: left() }); }
+      catch (e2) { if (e2.status !== 400) throw e2; base.web = false; content = await callOnce({ ...base, jsonMode: true, lightReasoning: true, timeoutMs: left() }); }
+    }
   } catch (e) {
     // 모델이 JSON 모드나 추론 옵션을 지원하지 않으면 옵션 없이 다시
     if (e.status === 400 && !/deprecat|not a valid model|no endpoints|not found|is not available/i.test(e.message || "")) content = await callOnce({ ...base, jsonMode: false, lightReasoning: false, timeoutMs: left() });

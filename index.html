@@ -402,6 +402,13 @@ dialog pre{margin:0;max-height:62vh;overflow:auto;background:#0B0B0B;color:#E4E4
 .live-quick button{flex:none;border:1px solid var(--hair);background:#fff;border-radius:999px;padding:5px 11px 6px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
 .live-quick button:hover{border-color:var(--ink)}
 .live-quick button.on{background:#FFD43B;border-color:#0A0A0A;font-weight:650}
+.live-conf{display:flex;align-items:center;gap:6px;padding-bottom:8px;font-size:12.5px;color:var(--muted)}
+.lv{display:inline-flex;gap:4px}.lv button{width:30px;height:30px;border-radius:50%;border:1px solid var(--hair);background:#fff;font-family:var(--mono);font-size:12px}.lv button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.reflect{border:1.5px solid var(--ink);border-radius:16px;padding:14px;margin:14px 0;background:#fff}
+.reflect h3{font-size:15px;margin:0 0 4px}.reflect .rf{border-top:1px solid var(--hair);padding:12px 0 4px;margin-top:10px}
+.reflect .rf label{display:block;font-size:12.5px;color:var(--muted);margin:10px 0 4px}.reflect .pre{font-size:13.5px;background:var(--soft);border-radius:10px;padding:8px 10px;margin-top:6px}
+.insight{display:grid;gap:8px;margin-top:10px}.insight .row2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:13.5px;border-top:1px solid var(--hair);padding-top:8px}
+.insight .row2 small{color:var(--muted);grid-column:1/-1;overflow-wrap:anywhere}
 .log-new{position:sticky;bottom:10px;display:block;width:max-content;margin:-30px auto 0;z-index:6;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .live-who{display:flex;align-items:center;gap:6px;padding-bottom:8px;overflow-x:auto;scrollbar-width:none}
 .live-who > span{flex:none;font-size:12px;color:var(--muted)}
@@ -834,6 +841,7 @@ dialog pre{margin:0;max-height:62vh;overflow:auto;background:#0B0B0B;color:#E4E4
         <button type="button" data-say="다른 관점도 한번 들어 보고 싶어요.">🔄 다른 관점도</button>
         <button type="button" id="live-hand">✋ 발언 신청</button>
       </div>
+      <div class="live-conf" id="live-conf" hidden><span>이 생각에 얼마나 확신하나요?</span><span class="lv" id="live-lv" role="radiogroup" aria-label="확신도 1에서 5"></span><span>(1 낮음 · 5 높음)</span></div>
       <div class="cp-to live-who" id="live-who" role="radiogroup" aria-label="말하는 사람" hidden></div>
       <div class="cp-row"><textarea id="live-text" rows="1" enterkeyhint="send" placeholder="회의에 한마디 하기"></textarea><button class="pill dark" id="live-send">말하기</button></div>
       <button class="cp-more" id="live-skip" type="button" hidden>이번엔 넘기기</button>
@@ -911,6 +919,7 @@ dialog pre{margin:0;max-height:62vh;overflow:auto;background:#0B0B0B;color:#E4E4
       <p class="help">발언 아래에 출처를 자료·웹·기억으로 나눠 보여 줘요. '기억'은 AI가 학습한 지식에서 나온 것이라 직접 확인이 필요해요.</p>
       <div class="row" style="margin-top:12px"><label class="tg"><input type="checkbox" id="ans-web" aria-label="웹 검색으로 근거 찾기"><span></span></label><b style="font-size:14px">웹 검색으로 근거 찾기</b></div>
       <p class="help" id="ans-web-help"></p>
+      <div id="ans-who" hidden><label class="tp-label" style="margin-top:10px">검색 도구를 쓸 참석자</label><div class="row" id="ans-who-list" style="flex-wrap:wrap;gap:6px"></div><p class="help" id="ans-who-help" style="margin-top:6px"></p></div>
     </section>
     <section class="sec">
       <div class="sec-h"><h3>턴 수</h3><span class="eyebrow" id="turns-eyebrow"></span></div>
@@ -1086,8 +1095,10 @@ function members() {
 // 권장 턴 수: 참석자(에이전트 + 참여 중이면 나)가 두 번씩 말하고, 최종 반론과 결론이 한 번씩
 const recommendedTurns = (n) => 2 * (n + (meOn() ? 1 : 0)) + 2;
 // 공용 키(운영자 키)로 회의할 때는 턴 수 상한이 낮아요(기본 12). 내 API 키를 넣으면 최대 30턴.
-const usingSharedKey = () => !getKey() && Boolean(S.registry?.serverKey && S.registry?.passcodeOk);
-const maxTurns = () => (usingSharedKey() ? Math.min(MAX_TURNS, S.registry?.sharedMaxTurns || 12) : MAX_TURNS);
+// 체험 모드: 인증키도 내 키도 없지만 운영자가 하루 한도 안에서 실제 AI를 열어 둔 상태 (공용 키와 같은 제한 + 더 짧은 턴)
+const trialMode = () => !getKey() && Boolean(S.registry?.serverKey && !S.registry?.passcodeOk && S.registry?.trial);
+const usingSharedKey = () => !getKey() && Boolean(S.registry?.serverKey && (S.registry?.passcodeOk || S.registry?.trial));
+const maxTurns = () => (usingSharedKey() ? Math.min(MAX_TURNS, S.registry?.sharedMaxTurns || 12, trialMode() ? S.registry.trial.maxTurns || 8 : MAX_TURNS) : MAX_TURNS);
 function turns() { const n = members().length, t = loadSettings().turns, cap = maxTurns(); return Math.max(Math.min(n + 1, cap), Math.min(cap, Number.isFinite(t) ? t : recommendedTurns(n))); }
 
 /* ───────────── 회의 계획 ───────────── */
@@ -1455,7 +1466,7 @@ function stickLog(el, smooth = true) {
   else { logUnseen++; drawLogNew(); }
 }
 function addDivider(phase) { logPane().insertAdjacentHTML("beforeend", `<div class="divider"><span class="eyebrow ko">${esc(phaseEyebrow(phase))}</span><span style="font-size:13px">${esc(phaseLabel(phase))}</span></div>`); }
-function addMsg({ id, to, text, ask, stance, confidence, position, thought, raw, model, err, turn, label, thoughtLabel, refs, criterion, changedBecause, unjustified, objections, resolves, fallbackFrom, sources }) {
+function addMsg({ id, to, text, ask, stance, confidence, position, thought, raw, model, err, turn, label, thoughtLabel, refs, criterion, changedBecause, unjustified, objections, resolves, fallbackFrom, sources, searched }) {
   const a = S.agents[id], isMod = id === "moderator";
   const el = document.createElement("article");
   el.className = `cmt ${isMod ? "mod" : ""} ${err ? "err" : ""}`; el.setAttribute("style", styleVars(id));
@@ -1466,6 +1477,7 @@ function addMsg({ id, to, text, ask, stance, confidence, position, thought, raw,
       ${raw ? `<button class="jsonbtn eyebrow ko">원본</button>` : ""}</div>
     <div class="text">${esc(text)}</div>
     ${stance || ask || refs?.length || criterion ? `<div class="row2">${stance ? stanceChip(stance, confidence, position) : ""}${ask ? `<span class="tag">${esc(ask.to)} 님께 질문 · ${esc(ask.question)}</span>` : ""}${refs?.length ? `<span class="refs" title="이번 발언에 함께 넣은 자료 구간">참고 구간 ${refs.map((x) => `${x.n}(${x.page}쪽)`).join(" · ")}</span>` : ""}${criterion ? `<span class="crit" title="이번 발언에서 적용한 판단 기준">기준 · ${esc(criterion)}</span>` : ""}</div>` : ""}
+    ${searched ? `<div class="srcs"><div class="src" data-t="web"><b>검색함</b><span>🔎 ${esc(searched)}</span></div></div>` : ""}
     ${sources?.length ? `<div class="srcs">${sources.map(srcLine).join("")}</div>` : ""}
     ${changedBecause ? `<div class="why-shift">입장 변경 근거 · ${esc(changedBecause)}</div>` : unjustified ? `<div class="why-shift muted">근거 없이 바꾼 입장은 반영하지 않았어요</div>` : ""}
     ${objections?.length || resolves?.length ? `<div class="objs">${(objections || []).map((o) => `<span class="obj"><b>${o.id} 반론</b>${esc(o.text)}</span>`).join("")}${(resolves || []).map((o) => `<span class="obj done"><b>${o.id} ${o.how}</b>${esc(o.why)}</span>`).join("")}</div>` : ""}
@@ -1579,7 +1591,7 @@ async function resumeMeeting() {   // 멈춘 턴부터 다시
 }
 async function runFrom() {
   const m = S.meeting, team = m.team, total = m.plan.length, ss = m.sessionStart || 0;
-  const base = (i) => ({ attendees: team, totalTurns: total - ss, turn: i - ss + 1, topic: topicForAgents(), user: meForAgents(), users: usersForAgents(), ...answerOpts(), style: meetingStyle(), ledger: m.ledger || [] });
+  const base = (i) => ({ attendees: team, totalTurns: total - ss, turn: i - ss + 1, topic: topicForAgents(), user: meForAgents(), users: usersForAgents(), ...answerOpts(), userStances: stanceList(), style: meetingStyle(), ledger: m.ledger || [] });
   S.running = true; S.abort = new AbortController(); updateRunButton(); updateComposer();
   let i = m.i, wrap = false;
   try {
@@ -1590,6 +1602,24 @@ async function runFrom() {
       markCell(i, "now");
 
       if (phase === "conclusion") { await concludeMeeting(m, i); break; }
+
+      // 먼저 내 생각 적기: AI 의견을 듣기 전에 사람마다 지금 생각과 확신도를 받아요 (따라가지 않고 스스로 생각하게, 끝난 뒤 변화도 볼 수 있게)
+      if (i === 0 && meOn() && !m.preDone) {
+        const hs = humans(); m.preAt ??= 0; m.stances ||= {};
+        while (m.preAt < hs.length) {
+          const h = hs[m.preAt];
+          const q = m.preAt === 0 ? `${h.name} 님, AI들의 의견을 듣기 전에 먼저 생각을 적어 볼게요. 이 주제에 대해 지금 어떻게 생각하세요? 한두 문장이면 돼요.` : `${h.name} 님의 지금 생각도 먼저 들어 볼게요.`;
+          const qEntry = { role: "moderator", speaker: "사회자", text: q };
+          S.transcript.push(qEntry);
+          const qHist = logMsg({ id: "moderator", to: h.id, text: q, label: "먼저 내 생각" });
+          let ans;
+          try { ans = await askUserQuestion("moderator", q, h.id, { conf: true, label: "처음 생각" }); }
+          catch (e) { const k = S.transcript.lastIndexOf(qEntry); if (k >= 0) S.transcript.splice(k, 1); voidMsg(qHist); throw e; }
+          if (ans) m.stances[h.id] = { ...(m.stances[h.id] || {}), name: h.name, pre: { text: ans, conf: lastConf, at: Date.now() } };
+          m.preAt++;
+        }
+        m.preDone = true; saveSnapshot();
+      }
 
       let eligible, hint = "";
       const said = m.spoken[phase] || [];
@@ -1628,7 +1658,7 @@ async function runFrom() {
         moveCursor(next);
         cast(`${josa(`${nm(next)} 님`, "이/가")} 첫 의견을 말하는 중이에요. ${pick(FLAVOR[next] || ["생각하는 중이에요"])}…`, next);
         const r = await call(next, `[회의실→${S.agents[next].name}] 1라운드 첫 의견`, { type: "review_turn", document: docForAgents(), transcript: publicTranscript(),
-          request: { from: "사회자", text: { review: "1라운드는 사회자 개입 없이 한 사람씩 첫 의견을 말해요. 주제에 대한 당신의 첫 의견을 말해 주세요. 반박은 2라운드부터 해요.", free: "1라운드는 한 사람씩 첫 생각을 편하게 말해요. 이 주제를 듣고 가장 먼저 떠오른 생각을 들려주세요.", idea: "1라운드는 한 사람씩 첫 아이디어를 던져요. 떠오르는 아이디어를 하나 말해 주세요." }[meetingStyle()] }, phase, ...base(i) });
+          request: { from: "사회자", text: { review: "1라운드는 사회자 개입 없이 한 사람씩 첫 의견을 말해요. 주제에 대한 당신의 첫 의견을 말해 주세요. 반박은 2라운드부터 해요.", free: "1라운드는 한 사람씩 첫 생각을 편하게 말해요. 이 주제를 듣고 가장 먼저 떠오른 생각을 들려주세요.", idea: "1라운드는 한 사람씩 첫 아이디어를 던져요. 떠오르는 아이디어를 하나 말해 주세요." }[meetingStyle()] }, phase, ...base(i), web: webFor(next) });
         if (r.failed) throw failErr(r.text);
         await afterMemberTurn(m, i, phase, turn, total, next, r);
         continue;
@@ -1698,7 +1728,7 @@ async function runFrom() {
       castPick(next, lastSpeaker?.ask?.to === S.agents[next].name ? lastSpeaker.role : null);
       let r;
       try {
-        r = await call(next, `[사회자→${S.agents[next].name}] ${say}`, { type: "review_turn", document: docForAgents(), transcript: publicTranscript(), request: { from: "사회자", text: say }, issue: m.issue, phase, ...base(i) });
+        r = await call(next, `[사회자→${S.agents[next].name}] ${say}`, { type: "review_turn", document: docForAgents(), transcript: publicTranscript(), request: { from: "사회자", text: say }, issue: m.issue, phase, ...base(i), web: webFor(next) });
         if (r.failed) throw failErr(r.text);
       } catch (e) { dropMod(); throw e; }
 
@@ -1738,7 +1768,7 @@ async function afterMemberTurn(m, i, phase, turn, total, next, r) {
   for (const x of r.data.resolves || []) { const o = L.find((y) => y.id === x.id && y.status === "open"); if (o) { Object.assign(o, { status: x.how, resolvedBy: S.agents[next].name, resolveWhy: x.why, resolvedTurn: turn }); done.push({ ...x, text: o.text }); } }
   if (r.data.unjustified) m.unjustified = (m.unjustified || 0) + 1;
   const dm = meetingStyle() !== "free";   // 자유 토론은 편한 대화라 기준 칩·반론·입장 변경 표시를 빼요
-  logMsg({ id: next, text: r.text, ask, stance, confidence, position, thought: thoughts, raw: r.raw, model, turn, refs: r.data.refs, sources: r.data.sources,
+  logMsg({ id: next, text: r.text, ask, stance, confidence, position, thought: thoughts, raw: r.raw, model, turn, refs: r.data.refs, sources: r.data.sources, searched: r.data.searched,
     criterion: dm ? r.data.criterion : "", changedBecause: dm ? r.data.changedBecause : "", unjustified: dm && r.data.unjustified, objections: dm ? newObj : [], resolves: dm ? done : [], fallbackFrom: r.data.fallbackFrom });
   drawLedger();
   renderTable("live", { id: next, text: r.text, phase, turn, issue: m.issue }); setSpeaking(next); showBubble(next, r.text);
@@ -1976,6 +2006,11 @@ function answerOpts() {
   const a = loadSettings().answer || {}, web = !!a.web && webAllowed();
   return { format: String(a.format || "").trim().slice(0, 300), cite: !!a.cite || web, web };
 }
+// 검색 도구는 참석자마다 켜고 끌 수 있어요(기본은 모두). 켜 둔 참석자는 자기 역할에 필요할 때만 스스로 검색해요
+const webWho = () => { const w = (loadSettings().answer || {}).webWho; return Array.isArray(w) ? w : null; };
+const webFor = (id) => answerOpts().web && (webWho() ? webWho().includes(id) : true);
+// 사람들이 AI 의견을 듣기 전에 적은 생각 (사회자가 이걸 붙잡고 되물어요)
+const stanceList = () => Object.values(S.meeting?.stances || {}).filter((s) => s.pre?.text).map((s) => ({ name: s.name, text: s.pre.text, conf: s.pre.conf || 0 }));
 function drawAnswer() {
   const a = loadSettings().answer || {}, ok = webAllowed(), o = answerOpts();
   if (document.activeElement !== $("#ans-format")) $("#ans-format").value = a.format || "";
@@ -1983,6 +2018,13 @@ function drawAnswer() {
   $("#ans-web-help").textContent = ok
     ? "발언마다 웹을 검색하고, 검색에서 실제로 찾은 문서만 '웹' 출처로 링크해요. 검색 비용이 따로 들고 응답이 조금 느려질 수 있어요."
     : "웹 검색은 검색 비용이 따로 들어서 내 API 키를 넣었을 때만 쓸 수 있어요. 꺼져 있으면 AI가 학습한 지식과 올린 자료로만 답해요.";
+  $("#ans-who").hidden = !o.web;
+  if (o.web) {
+    const who = webWho();
+    $("#ans-who-list").innerHTML = members().map((id) => `<button type="button" class="pill sm ${!who || who.includes(id) ? "dark" : ""}" role="switch" aria-checked="${!who || who.includes(id)}" data-id="${id}" title="${esc(S.agents[id]?.search || "")}">${esc(S.agents[id]?.name || id)}</button>`).join("");
+    $("#ans-who-list").querySelectorAll("button").forEach((b) => (b.onclick = () => { const cur = webWho() || members().slice(), id = b.dataset.id; setAnswer({ webWho: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] }); }));
+    $("#ans-who-help").textContent = "켜 둔 참석자는 매번이 아니라 자기 역할에 필요할 때만 스스로 검색해요. " + members().filter((id) => S.agents[id]?.search).map((id) => `${S.agents[id].name}: ${S.agents[id].search}`).join(" / ");
+  }
   $("#ans-state").textContent = [o.format && "형식 지정", o.cite && "근거 표기", o.web && "웹 검색"].filter(Boolean).join(" · ") || "기본";
 }
 function setAnswer(patch) {
@@ -2013,7 +2055,8 @@ function roomState() {   // 폰에 보여 줄 지금 상황 (키·속마음·설
   const m = S.meeting, st = !m ? (S.doc?.prompt ? "ready" : "idle") : m.status === "done" ? "done" : m.status === "paused" ? "paused" : "running";
   return { topic: String(S.doc?.prompt || "").slice(0, 160), status: st, turn: m && st !== "done" ? `${Math.min(m.i + 1, m.plan.length)}/${m.plan.length}턴` : "",
     seats: humans().map((h) => ({ id: h.id, name: h.name })),
-    ask: pendingAsk ? { who: pendingAsk.who, from: S.agents[pendingAsk.fromId]?.name || "사회자", q: $("#live-q-text").textContent } : null,
+    ask: pendingAsk ? { who: pendingAsk.who, from: S.agents[pendingAsk.fromId]?.name || "사회자", q: $("#live-q-text").textContent, conf: !!pendingAsk.conf } : null,
+    reflected: Object.entries(S.meeting?.stances || {}).filter(([, s]) => s.post).map(([id]) => id),
     hand: S.hand || null, headline: S.review?.headline || "", xv: roomXv() };
 }
 // 회의록·결론이 바뀔 때만 달라지는 표시. 이 값이 바뀌었을 때만 큰 덩어리(roomExtra)를 올려요
@@ -2083,6 +2126,7 @@ function roomMessage(it) {   // 폰에서 온 말 하나를 회의에 반영
   const id = it.seat; if (!humanIds().includes(id)) return;
   const live = !!S.meeting && S.meeting.status !== "done", text = String(it.text || "").trim().slice(0, 300);
   if (it.kind === "name") { if (!S.meeting && !S.running && setHumanName(id, text)) drawRoom(); toast(`${meProfile(id).name} 님이 폰으로 들어왔어요.`); return; }
+  if (it.kind === "reflect") { saveReflect(id, { text, conf: it.conf || 0, learn: String(it.note || "").slice(0, 300), help: it.help || 0 }); toast(`${meProfile(id).name} 님이 돌아보기를 적었어요.`); return; }
   if (it.kind === "hand") {
     if (!live) return;
     if (it.on) { const prev = S.speaker; S.speaker = id; raiseHand(true); S.speaker = prev; } else if (S.hand === id) raiseHand(false);
@@ -2091,7 +2135,7 @@ function roomMessage(it) {   // 폰에서 온 말 하나를 회의에 반영
   if (pendingAsk && pendingAsk.who === id) {   // 질문을 받은 사람이 폰으로 답하거나 넘김
     const p = pendingAsk;
     if (it.kind === "skip") { endAsk(); cast("이번 질문은 넘겼어요.", p.fromId); p.resolve(null); }
-    else if (text) { endAsk(); meSays(text, "답변", S.agents[p.fromId]?.name, p.who); p.resolve(text); }
+    else if (text) { lastConf = it.conf || 0; endAsk(); meSays(text, p.label || "답변", S.agents[p.fromId]?.name, p.who); p.resolve(text); }
     return;
   }
   if (it.kind === "skip" || !live || !text) return;
@@ -2247,6 +2291,9 @@ function updateLive() {
   $("#live-cp").hidden = !(pendingAsk || (meOn() && running && (S.tab || "log") === "log"));
   $("#live-q").hidden = !pendingAsk; $("#live-skip").hidden = !pendingAsk; $("#live-quick").hidden = !!pendingAsk;
   $("#live-send").textContent = pendingAsk ? "답하기" : "말하기";
+  $("#live-conf").hidden = !pendingAsk?.conf;
+  if (pendingAsk?.conf) { $("#live-lv").innerHTML = [1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="${pendingAsk.confValue === n}" class="${pendingAsk.confValue === n ? "on" : ""}" data-n="${n}">${n}</button>`).join("");
+    $("#live-lv").querySelectorAll("button").forEach((b) => (b.onclick = () => { if (pendingAsk) { pendingAsk.confValue = +b.dataset.n; updateLive(); } })); }
   $("#live-text").placeholder = pendingAsk ? "답을 적어 주세요" : "회의에 한마디 하기";
   // 사람이 여러 명이면 누가 말하는지 고르는 칩 (질문을 받은 동안에는 질문받은 사람으로 고정)
   const hs = humans(), who = $("#live-who"), cur = pendingAsk?.who || curSpeaker();
@@ -2271,10 +2318,11 @@ function meSays(text, label, to, who = curSpeaker()) {
   cast(label === "답변" ? `${p.name} 님이 답했어요. 이어서 진행할게요.` : `${p.name} 님이 한마디 했어요. 다음 발언부터 모두 함께 들어요.`, p.id);
   saveSnapshot();
 }
-function askUserQuestion(fromId, question, target = "me") {   // 답하거나 넘길 때까지 기다려요. 멈추기·새 회의면 그만둬요
+let lastConf = 0;   // 방금 답과 함께 고른 확신도 (1~5, 안 골랐으면 0)
+function askUserQuestion(fromId, question, target = "me", opts = {}) {   // 답하거나 넘길 때까지 기다려요. 멈추기·새 회의면 그만둬요
   return new Promise((resolve, reject) => {
     const sig = S.abort?.signal, who = S.agents[fromId]?.name || "사회자", me = meProfile(humanIds().includes(target) ? target : "me");
-    pendingAsk = { resolve, fromId, who: me.id };
+    pendingAsk = { resolve, fromId, who: me.id, conf: !!opts.conf, label: opts.label || "답변", confValue: 0 }; lastConf = 0;
     $("#live-from").textContent = who; $("#live-me").textContent = me.name; $("#live-q-text").textContent = question;
     setSpeaking(me.id, "thinking"); const sp = $(`#seat-${me.id} .sel span`); if (sp) sp.textContent = "답을 기다려요"; moveCursor(me.id);
     showBubble(fromId, question);
@@ -2289,7 +2337,7 @@ function liveSend() {
   const t = $("#live-text").value.trim();
   if (pendingAsk) {
     if (!t) return toast("답을 적거나 '이번엔 넘기기'를 눌러 주세요.");
-    const p = pendingAsk; endAsk(); meSays(t, "답변", S.agents[p.fromId]?.name, p.who); p.resolve(t); return;
+    const p = pendingAsk; lastConf = p.confValue || 0; endAsk(); meSays(t, p.label || "답변", S.agents[p.fromId]?.name, p.who); p.resolve(t); return;
   }
   if (!t) return;
   meSays(t, "한마디"); $("#live-text").value = "";
@@ -2876,6 +2924,7 @@ function renderReview(v) {
     ${S.reviews?.length ? `<div class="prev-reviews"><span class="eyebrow ko">추가 회의까지 반영한 ${S.reviews.length + 1}차 결론</span>
       <details><summary>앞선 결론 보기</summary>${S.reviews.map((r, k) => `<p><b>${k + 1}차 · ${esc(r.verdict)}</b> ${esc(r.headline)}</p>`).join("")}</details></div>` : ""}
     <div class="vblock" data-tone="${toneOf(v)}"><span class="eyebrow ko">${L.verdict}</span><h2>${esc(v.verdict)}</h2><p>${esc(v.headline)}</p></div>
+    <div id="rv-reflect"></div>
     <div class="rsec"><h3>${L.keys} ${cnt(keys)}</h3>${items(keys)}</div>
     ${v.badges?.length ? `<div class="rsec"><h3>오늘의 배지 <span class="eyebrow ko">사회자가 줬어요</span></h3><div class="awards">${v.badges.filter((b) => BADGES[b.badge]).map((b) => {
       const id = badgeOwner(b.to), t = isHuman(id) ? "#E9E9EC" : S.agents[id]?.tint || "#fff";
@@ -2888,6 +2937,7 @@ function renderReview(v) {
     ${scoreHtml(v)}
     ${compareHtml(v)}
     <div class="ractions"><button class="pill dark" id="rv-share">링크로 공유</button><button class="pill" id="rv-save">결과 페이지 저장</button><button class="pill" id="dl-md">마크다운</button><button class="pill" id="copy-md">복사</button></div>`;
+  drawReflect();
   $("#rv-share").onclick = shareResult;
   $("#rv-save").onclick = saveResult;
   $("#pane-review").querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => { v.decision = { name: b.dataset.pick, at: Date.now() }; renderReview(v); toast(`'${b.dataset.pick}'(으)로 결정했어요. 결과 페이지에도 남아요.`); }));
@@ -2898,8 +2948,56 @@ function renderReview(v) {
   $("#dl-md").onclick = () => download(`${S.doc.name.replace(/[\\/:*?"<>|…]/g, "").slice(0, 40) || "회의"}_결론.md`, reviewMarkdown(v));
   $("#copy-md").onclick = async () => { try { await navigator.clipboard.writeText(reviewMarkdown(v)); toast("복사했어요."); } catch { toast("복사하지 못했어요. 마크다운 받기를 써 주세요."); } };
 }
+// ───── 돌아보기와 참여 인사이트: 사람이 회의 전후로 생각이 어떻게 달라졌는지, 얼마나 참여했는지 남겨요 ─────
+function insights() {
+  const m = S.meeting || {}, all = S.transcript.filter((t) => t.role !== "user"), mine = S.transcript.filter((t) => t.role === "me");
+  const chars = (arr) => arr.reduce((n, t) => n + String(t.text || "").length, 0);
+  const people = humans().map((h) => {
+    const said = mine.filter((t) => (t.who || "me") === h.id), st = m.stances?.[h.id] || {};
+    const hist = (label) => S.history.filter((x) => x.t === "me" && (x.a?.who || "me") === h.id && x.a?.label === label).length;
+    return { id: h.id, name: h.name, count: said.length, chars: chars(said), answers: hist("답변"), jumps: hist("한마디"), pre: st.pre || null, post: st.post || null,
+      dconf: st.pre?.conf && st.post?.conf ? st.post.conf - st.pre.conf : null };
+  });
+  return { people, total: all.length, human: mine.length, share: all.length ? Math.round((100 * chars(mine)) / Math.max(1, chars(all))) : 0 };
+}
+function saveReflect(id, data) {
+  const m = S.meeting; if (!m || !humanIds().includes(id)) return;
+  (m.stances ||= {})[id] = { ...(m.stances[id] || {}), name: meProfile(id).name, post: { text: String(data.text || "").slice(0, 300), conf: data.conf || 0, learn: String(data.learn || "").slice(0, 300), help: data.help || 0, at: Date.now() } };
+  archiveSession(); if ($("#rv-reflect")) drawReflect();
+}
+function drawReflect() {
+  const el = $("#rv-reflect"); if (!el) return;
+  const m = S.meeting, hs = humans(); if (!m || !hs.length) { el.innerHTML = ""; return; }
+  const I = insights(), lv = (name, cur) => `<span class="lv" data-lv="${name}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="${cur === n ? "on" : ""}" data-n="${n}">${n}</button>`).join("")}</span>`;
+  const conf = (c) => (c ? `확신 ${c}/5` : "확신도 없음");
+  el.innerHTML = `<div class="reflect"><h3>돌아보기 <span class="eyebrow ko">회의 전후로 내 생각이 어떻게 달라졌나요</span></h3>
+    <p class="help">AI의 결론과 별개로, 내 생각을 한 번 더 적어 보세요. 폰으로 참여한 사람은 폰에서 적어도 돼요.</p>
+    ${hs.map((h) => { const st = m.stances?.[h.id] || {}; return `<div class="rf" data-h="${h.id}"><b>${esc(h.name)}</b>
+      ${st.pre ? `<div class="pre"><span class="eyebrow ko">처음 생각 · ${conf(st.pre.conf)}</span><br>${esc(st.pre.text)}</div>` : `<div class="pre"><span class="eyebrow ko">처음 생각</span><br>적지 않았어요.</div>`}
+      ${st.post ? `<div class="pre" style="background:#EEF6FF"><span class="eyebrow ko">지금 생각 · ${conf(st.post.conf)}${st.post.help ? ` · 도움 ${st.post.help}/5` : ""}</span><br>${esc(st.post.text || "(적지 않음)")}${st.post.learn ? `<br><small style="color:var(--muted)">새로 알게 된 점·바뀐 이유: ${esc(st.post.learn)}</small>` : ""}</div><button class="pill sm ghost" data-redo style="margin-top:6px">다시 적기</button>`
+        : `<label>회의를 마친 지금 생각은요?</label><textarea class="inp" rows="2" maxlength="300" data-f="text" placeholder="지금 입장을 한두 문장으로"></textarea>
+        <label>지금 생각에 얼마나 확신하나요? (1 낮음 · 5 높음)</label>${lv("conf", 0)}
+        <label>새로 알게 된 점이나 생각이 바뀐(또는 그대로인) 이유</label><input class="inp" maxlength="300" data-f="learn" placeholder="예) 비용 문제를 처음 알았어요">
+        <label>이 회의가 스스로 생각하는 데 도움이 됐나요? (1 전혀 · 5 매우)</label>${lv("help", 0)}
+        <div class="row" style="margin-top:10px"><span class="spacer"></span><button class="pill sm dark" data-save>남기기</button></div>`}</div>`; }).join("")}
+    <div class="insight"><span class="eyebrow ko">참여 인사이트 · 사람 발언 ${I.human}개 / 전체 ${I.total}개 (글자 수 기준 ${I.share}%)</span>
+      ${I.people.map((p) => `<div class="row2"><b>${esc(p.name)}</b><span>발언 ${p.count}회 · ${p.chars}자</span>
+        <small>질문에 답 ${p.answers}회 · 스스로 끼어들기 ${p.jumps}회${p.dconf != null ? ` · 확신도 ${p.pre.conf} → ${p.post.conf} (${p.dconf > 0 ? "+" : ""}${p.dconf})` : ""}${p.post?.help ? ` · 도움 ${p.post.help}/5` : ""}</small></div>`).join("")}</div></div>`;
+  el.querySelectorAll(".rf").forEach((box) => {
+    const id = box.dataset.h, val = { conf: 0, help: 0 };
+    box.querySelectorAll("[data-lv]").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => { val[g.dataset.lv] = +b.dataset.n; g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); })));
+    box.querySelector("[data-save]")?.addEventListener("click", () => {
+      const text = box.querySelector('[data-f="text"]').value.trim(), learn = box.querySelector('[data-f="learn"]').value.trim();
+      if (!text && !val.help) return toast("지금 생각을 적거나 도움이 된 정도를 골라 주세요.");
+      saveReflect(id, { text, learn, conf: val.conf, help: val.help }); toast("돌아보기를 남겼어요.");
+    });
+    box.querySelector("[data-redo]")?.addEventListener("click", () => { delete S.meeting.stances[id].post; drawReflect(); });
+  });
+}
 function mdExtras(v) {
   let out = "";
+  if (humans().length && S.meeting) { const I = insights();
+    out += `\n\n## 돌아보기와 참여 인사이트\n- 사람 발언 ${I.human}개 / 전체 ${I.total}개 (글자 수 기준 ${I.share}%)\n${I.people.map((p) => `- **${p.name}**: 발언 ${p.count}회(${p.chars}자), 질문에 답 ${p.answers}회, 끼어들기 ${p.jumps}회\n  - 처음 생각${p.pre?.conf ? ` (확신 ${p.pre.conf}/5)` : ""}: ${p.pre?.text || "적지 않음"}\n  - 지금 생각${p.post?.conf ? ` (확신 ${p.post.conf}/5)` : ""}: ${p.post?.text || "적지 않음"}${p.post?.learn ? `\n  - 새로 알게 된 점·바뀐 이유: ${p.post.learn}` : ""}${p.post?.help ? `\n  - 생각하는 데 도움이 된 정도: ${p.post.help}/5` : ""}`).join("\n")}`; }
   const open = (S.meeting?.ledger || []).filter((o) => o.status === "open");
   if (S.meeting?.ledger?.length) out += `\n\n## 미해결 반론\n${open.length ? open.map((o) => `- ${o.id} ${o.text} (${o.by})`).join("\n") : "- 모두 정리됨"}`;
   if (v.options?.length) out += `\n\n## 결정 카드\n${v.options.map((o) => `- **${o.name}**${o.pros?.length ? ` · 장점: ${o.pros.join(", ")}` : ""}${o.cons?.length ? ` · 단점: ${o.cons.join(", ")}` : ""}${o.risks?.length ? ` · 위험: ${o.risks.join(", ")}` : ""}`).join("\n")}${v.recommendation ? `\n- 사회자 권고: ${v.recommendation}` : ""}${v.decision ? `\n- **내 결정: ${v.decision.name}**` : ""}`;
@@ -3193,6 +3291,9 @@ function updateMode() {
   let m = "mock", label = "모의 모드", long = "API 키가 없어서 모의 모드로 돌아가요. 실제 AI로 회의하려면 아래에 키를 넣어 주세요.";
   if (getKey()) { m = "user"; label = "내 API 키"; long = "내 OpenRouter 키로 회의해요."; }
   else if (r.serverKey && r.passcodeOk) { m = "server"; label = "공용 키"; long = r.requiresPasscode ? "인증됐어요. 운영자가 준비한 공용 키로 회의해요." : "운영자가 준비한 공용 키로 회의해요."; }
+  else if (r.serverKey && r.trial) { m = "server"; label = "체험 모드"; long = r.trial.left > 0
+    ? `체험 모드예요. 인증키 없이 실제 AI로 짧은 회의(최대 ${r.trial.maxTurns}턴, 가벼운 모델)를 하루 ${Math.max(1, Math.round(r.trial.perDay / 20))}번쯤 해 볼 수 있어요. 더 쓰려면 내 OpenRouter 키나 인증키를 넣어 주세요.`
+    : "오늘 체험 한도를 다 썼어요. 내일 다시 쓸 수 있고, 내 OpenRouter 키나 인증키를 넣으면 바로 이어서 할 수 있어요."; }
   else if (r.serverKey) { m = "locked"; label = "인증 필요"; long = "공용 키가 준비돼 있어요. 인증키를 넣으면 실제 AI로 회의해요. 지금은 모의 모드예요."; }
   $("#btn-settings").dataset.m = m; $("#conn-label").textContent = label;
   $("#conn-state").dataset.m = m; $("#conn-state-text").textContent = long;
@@ -3291,7 +3392,7 @@ async function boot() {
     for (const url of S.registry.agents) {
       const card = await (await fetch(`${url}/.well-known/agent-card.json`)).json(), id = url.split("/").pop();
       const p = card.capabilities?.extensions?.find((e) => e.uri === "urn:a2a-meeting-room:persona")?.params || {};
-      S.agents[id] = { url, card, name: p.shortName || card.name, title: p.title || "", color: p.color || "#737373", tint: p.tint || "#F1F1F1",
+      S.agents[id] = { url, card, name: p.shortName || card.name, title: p.title || "", search: p.search || "", color: p.color || "#737373", tint: p.tint || "#F1F1F1",
         defaultModel: p.defaultModel, sharedModel: p.sharedModel, profile: p.profile || {}, bust: card.iconUrl || `vendor/avatars/${id}.png`, face: p.avatarFace || `vendor/avatars/${id}-face.png` };
     }
     newMeeting(); updateMode(); updateRunButton();
