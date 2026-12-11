@@ -59,6 +59,13 @@ async function hostSync(code, hostToken, state, extra) {
   return { meta, items };
 }
 
+// 말로 입력하기(api/stt.js)가 '방에 자리를 잡은 사람인지' 확인할 때 써요
+export async function seatValid(code, token) {
+  const c = clip(code, 8).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!c || !token) return false;
+  const meta = await getJSON(K(c, "meta"));
+  return Boolean(meta && seatOf(meta, token));
+}
 const seatOf = (meta, token) => SEATS.find((id) => same(meta.seats?.[id]?.token, token)) || null;
 const taken = (meta) => Object.fromEntries(SEATS.map((id) => [id, Boolean(meta.seats?.[id])]));
 // 진행 화면이 올린 상황에서 폰에 보여 줄 것만 추려요 (길이 제한)
@@ -128,7 +135,7 @@ export default async function handler(req, res) {
     if (b.op === "state") {    // 폰: 지금 상황 보기
       // 회의록·결론은 폰이 가진 것(have)과 다를 때만 함께 보내요
       const extra = state.xv && state.xv !== String(b.have || "") ? await getJSON(K(code, "extra")) : undefined;
-      return res.status(200).json({ state, taken: taken(meta), you: seatOf(meta, b.token), ...(extra ? { extra } : {}) });
+      return res.status(200).json({ state, taken: taken(meta), you: seatOf(meta, b.token), stt: Boolean(process.env.SONIOX_API_KEY), ...(extra ? { extra } : {}) });
     }
     if (b.op === "join") {     // 폰: 자리 고르기
       const seat = SEATS.includes(b.seat) ? b.seat : null;

@@ -29,6 +29,9 @@
     },
     "api/room.js": {
       "maxDuration": 10
+    },
+    "api/stt.js": {
+      "maxDuration": 10
     }
   },
   "headers": [

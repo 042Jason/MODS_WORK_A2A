@@ -47,6 +47,7 @@ textarea.inp{resize:none;min-height:88px}
 .ask .who{font-size:13.5px;color:var(--muted)}
 .ask .q{font-size:17px;font-weight:650;margin:4px 0 12px;overflow-wrap:anywhere}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.voice{display:flex;gap:8px;align-items:flex-end}.voice textarea{flex:1;min-width:0}
 .quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:10px}
 .quick::-webkit-scrollbar{display:none}
 .quick button{flex:none;border:1px solid var(--hair);background:#fff;border-radius:999px;padding:8px 13px;font-size:14px;white-space:nowrap;min-height:40px}
@@ -113,7 +114,7 @@ textarea.inp{resize:none;min-height:88px}
     <div class="card ask" id="ask" hidden style="margin-top:12px">
       <div class="who"><b id="ask-from">사회자</b> 님이 <b id="ask-me">나</b> 님께 물어요</div>
       <div class="q" id="ask-q"></div>
-      <textarea class="inp" id="ask-text" maxlength="300" placeholder="답을 적어 주세요" enterkeyhint="send"></textarea>
+      <div class="voice"><textarea class="inp" id="ask-text" maxlength="300" placeholder="답을 적어 주세요" enterkeyhint="send"></textarea><button class="mic" id="ask-mic" hidden></button></div>
       <div id="ask-conf" hidden style="margin-top:10px"><span class="eyebrow" style="display:block;margin-bottom:5px">이 생각에 얼마나 확신하나요? (1 낮음 · 5 높음)</span><span class="lv" id="ask-lv"></span></div>
       <div class="row" style="margin-top:10px"><button class="pill" id="ask-skip">이번엔 넘기기</button><span class="spacer"></span><button class="pill dark" id="ask-send">답하기</button></div>
     </div>
@@ -126,7 +127,7 @@ textarea.inp{resize:none;min-height:88px}
         <button type="button" data-say="다른 관점도 한번 들어 보고 싶어요.">🔄 다른 관점도</button>
         <button type="button" id="hand">✋ 발언 신청</button>
       </div>
-      <textarea class="inp" id="say-text" maxlength="300" placeholder="회의에 한마디 하기" enterkeyhint="send"></textarea>
+      <div class="voice"><textarea class="inp" id="say-text" maxlength="300" placeholder="회의에 한마디 하기" enterkeyhint="send"></textarea><button class="mic" id="say-mic" hidden></button></div>
       <div class="row" style="margin-top:10px"><p class="help" id="say-help" style="flex:1"></p><button class="pill dark" id="say-send">말하기</button></div>
     </div>
     <div class="card logbox" style="margin-top:12px"><div class="row"><span class="eyebrow">회의록</span><span class="spacer"></span><span class="eyebrow" id="log-n"></span></div>
@@ -141,6 +142,7 @@ textarea.inp{resize:none;min-height:88px}
 </div>
 <div class="toast" id="net" role="status" style="bottom:auto;top:calc(10px + env(safe-area-inset-top));background:#B42318">연결이 불안정해요. 다시 연결하는 중이에요…</div>
 <div class="toast" id="toast" role="status"></div>
+<script src="/voice.js"></script>
 <script>
 // 폰 참여 화면: 방 코드로 들어와 자리를 고르고, 답하기·한마디·발언 신청을 진행 화면으로 보내요. 키나 비밀값은 다루지 않아요.
 const $ = (s) => document.querySelector(s);
@@ -226,6 +228,7 @@ async function refresh() {
   if (!code || busy || document.hidden) return;
   try {
     const r = await api("state", { have });
+    $("#ask-mic").hidden = $("#say-mic").hidden = !r.stt;
     state = r.state; taken = r.taken || {}; fails = 0; $("#net").classList.remove("on");
     if (r.extra) { extra = { log: r.extra.log || [], review: r.extra.review || null }; have = state.xv || ""; }
     if (r.you) { seat = r.you; show("v-room"); drawRoom(); }
@@ -257,6 +260,8 @@ let rfSent = false;
 $("#rf-send").onclick = async () => { const t = $("#rf-text").value.trim(); if (!t && !lvVal.help) return toast("지금 생각을 적거나 도움이 된 정도를 골라 주세요.");
   if (await send("reflect", t, { conf: lvVal.conf, help: lvVal.help, note: $("#rf-note").value.trim() })) { rfSent = true; $("#rf-text").value = ""; $("#rf-note").value = ""; lvVal.conf = lvVal.help = 0; toast("돌아보기를 남겼어요. 고마워요!"); drawRoom(); } };
 $("#ask-skip").onclick = async () => { const q = state?.ask?.q || ""; if (await send("skip", "")) { answered = q; drawRoom(); } };
+// 말로 입력하기: 마이크 버튼을 누르고 말하면 글로 받아 적어요. 보내기 전에 고칠 수 있어요
+if (window.EnsemblyVoice) { const o = { auth: () => ({ body: { code, token } }), say: toast }; EnsemblyVoice.bind($("#ask-mic"), $("#ask-text"), o); EnsemblyVoice.bind($("#say-mic"), $("#say-text"), o); ["#ask-send", "#say-send", "#ask-skip"].forEach((q) => $(q).addEventListener("click", () => EnsemblyVoice.cancel(), true)); }
 $("#say-send").onclick = async () => { const t = $("#say-text").value.trim(); if (!t) return; if (await send("say", t)) { $("#say-text").value = ""; toast("보냈어요. 곧 회의에 반영돼요."); } };
 $("#quick").querySelectorAll("[data-say]").forEach((b) => (b.onclick = async () => { if (await send("say", b.dataset.say)) toast("보냈어요."); }));
 $("#hand").onclick = async () => { const on = !$("#hand").classList.contains("on"); if (await send("hand", "", { on })) { $("#hand").classList.toggle("on", on); toast(on ? "발언을 신청했어요. 다음 차례에 사회자가 불러 줄 거예요." : "발언 신청을 취소했어요."); } };

@@ -843,12 +843,12 @@ dialog pre{margin:0;max-height:62vh;overflow:auto;background:#0B0B0B;color:#E4E4
       </div>
       <div class="live-conf" id="live-conf" hidden><span>이 생각에 얼마나 확신하나요?</span><span class="lv" id="live-lv" role="radiogroup" aria-label="확신도 1에서 5"></span><span>(1 낮음 · 5 높음)</span></div>
       <div class="cp-to live-who" id="live-who" role="radiogroup" aria-label="말하는 사람" hidden></div>
-      <div class="cp-row"><textarea id="live-text" rows="1" enterkeyhint="send" placeholder="회의에 한마디 하기"></textarea><button class="pill dark" id="live-send">말하기</button></div>
+      <div class="cp-row"><button class="mic" id="live-mic" hidden></button><textarea id="live-text" rows="1" enterkeyhint="send" placeholder="회의에 한마디 하기"></textarea><button class="pill dark" id="live-send">말하기</button></div>
       <button class="cp-more" id="live-skip" type="button" hidden>이번엔 넘기기</button>
     </div>
     <div class="composer" id="composer" hidden>
       <div class="cp-to" id="cp-to" role="radiogroup" aria-label="질문할 에이전트"></div>
-      <div class="cp-row"><textarea id="cp-text" rows="1" enterkeyhint="send" placeholder="회의 결과에 대해 물어보세요"></textarea><button class="pill dark" id="cp-send">질문하기</button></div>
+      <div class="cp-row"><button class="mic" id="cp-mic" hidden></button><textarea id="cp-text" rows="1" enterkeyhint="send" placeholder="회의 결과에 대해 물어보세요"></textarea><button class="pill dark" id="cp-send">질문하기</button></div>
       <button class="cp-more" id="cp-more" type="button">＋ 자료나 요청을 더해 추가 회의 열기</button>
     </div>
   </section>
@@ -1042,6 +1042,7 @@ dialog pre{margin:0;max-height:62vh;overflow:auto;background:#0B0B0B;color:#E4E4
 <div class="toast" id="toast" role="status"></div>
 
 <script src="vendor/qrcode.js" defer></script>
+<script src="voice.js" defer></script>
 <script>
 /* ───────────── 기본값 ───────────── */
 const $ = (s, r = document) => r.querySelector(s);
@@ -3295,6 +3296,7 @@ function updateMode() {
     ? `체험 모드예요. 인증키 없이 실제 AI로 짧은 회의(최대 ${r.trial.maxTurns}턴, 가벼운 모델)를 하루 ${Math.max(1, Math.round(r.trial.perDay / 20))}번쯤 해 볼 수 있어요. 더 쓰려면 내 OpenRouter 키나 인증키를 넣어 주세요.`
     : "오늘 체험 한도를 다 썼어요. 내일 다시 쓸 수 있고, 내 OpenRouter 키나 인증키를 넣으면 바로 이어서 할 수 있어요."; }
   else if (r.serverKey) { m = "locked"; label = "인증 필요"; long = "공용 키가 준비돼 있어요. 인증키를 넣으면 실제 AI로 회의해요. 지금은 모의 모드예요."; }
+  $("#live-mic").hidden = $("#cp-mic").hidden = !r.stt;
   $("#btn-settings").dataset.m = m; $("#conn-label").textContent = label;
   $("#conn-state").dataset.m = m; $("#conn-state-text").textContent = long;
   $("#pass-field").hidden = !(r.serverKey && r.requiresPasscode);
@@ -3436,6 +3438,9 @@ $("#me-save").onclick = () => saveMe(false);
 $("#me-card").onclick = () => { saveMe(true); };
 $("#me-seat").onclick = showMeCard;
 $("#live-send").onclick = liveSend;
+// 말로 입력하기: 받아쓰기 키가 연결돼 있을 때만 마이크 버튼이 보여요
+window.addEventListener("DOMContentLoaded", () => { const V = window.EnsemblyVoice; if (!V) return; const o = { auth: () => ({ headers: passHeader() }), say: toast }; V.bind($("#live-mic"), $("#live-text"), o); V.bind($("#cp-mic"), $("#cp-text"), o); });
+["#live-send", "#cp-send", "#live-skip"].forEach((q) => $(q).addEventListener("click", () => window.EnsemblyVoice?.cancel(), true));
 $("#live-quick").querySelectorAll("[data-say]").forEach((b) => (b.onclick = () => { if (!pendingAsk) meSays(b.dataset.say, "한마디"); }));
 $("#live-hand").onclick = () => raiseHand();
 $("#live-skip").onclick = () => { if (!pendingAsk) return; const p = pendingAsk; endAsk(); cast("이번 질문은 넘겼어요.", p.fromId); p.resolve(null); };

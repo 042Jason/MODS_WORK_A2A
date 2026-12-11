@@ -19,6 +19,7 @@ export default async function handler(req, res) {
     trial,
     sharedMaxTurns: SHARED_MAX_TURNS,
     rooms: roomsReady(),   // 폰으로 함께 참여(방 코드)를 쓸 수 있는지: 저장소가 연결돼 있어야 해요
+    stt: Boolean(process.env.SONIOX_API_KEY),   // 말로 입력하기(받아쓰기)를 쓸 수 있는지
     sharedWeb: process.env.SHARED_WEB_SEARCH === "1",   // 공용 키로도 웹 검색 증강을 쓸 수 있는지 (기본은 내 키만)
   });
 }
