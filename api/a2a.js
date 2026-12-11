@@ -113,7 +113,7 @@ function fitLength(text, input) {
   const max = LEN[lenOf(input)].max;
   if (parts.length <= max) return parts.join(" ").trim();
   // 넘치면 앞에서부터 자르지 않고, 맞장구·되풀이 문장을 먼저 버려요 (예전엔 '재밌네요' 같은 첫 문장만 남고 알맹이가 잘렸어요)
-  const meaty = parts.filter((p) => !FILLER.test(p));
+  const meaty = input?.closing ? parts : parts.filter((p) => !FILLER.test(p));   // 마무리 총평은 남의 말을 짚는 문장이 알맹이라 버리지 않아요
   const pool = meaty.length ? meaty : parts;
   if (max === 1 && pool.length > 1 && pool[0].trim().length < 15 && (pool[0] + pool[1]).length <= 48) return `${pool[0]} ${pool[1]}`.trim();   // 아주 짧은 첫 문장 뒤의 짧은 문장은 함께 살려요
   return pool.slice(0, max).join(" ").trim();
@@ -477,7 +477,7 @@ async function reviewTurn(llm, persona, input, state) {
   const myTurn = (state.turns || 0) + 1;
   const US = usersOf(input);
   const closing = phase === "last_word";
-  if (closing) input = { ...input, length: lenOf(input) === "long" ? "long" : "normal" };   // 마무리 발언은 갈무리라서 짧게로 두어도 두 문장까지 말해요
+  if (closing) input = { ...input, length: "long", closing: true };   // 마무리 발언은 갈무리라서 길이 설정과 상관없이 두세 문장으로 말해요
   // 답변 형식 요청·근거 표기·웹 검색 증강 (설정에서 켠 경우에만)
   const format = String(input.format || "").trim().slice(0, 300);
   const fmtMust = [...format.matchAll(/["'“‘「『]([^"'”’」』]{2,14})["'”’」』]/g)].map((x) => x[1].trim()).filter(Boolean).slice(0, 4);   // 형식에 따옴표로 적은 말은 발언에 그대로 들어가야 해요
@@ -521,7 +521,7 @@ ${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당�
       const tooLong = utterance.length > capOver, miss = missing(utterance);
       const s = await chatJSON({ ...llm, system: "당신은 말을 짧고 정확하게 다듬는 편집자입니다.", temperature: 0.2, maxTokens: 1500, budgetMs: 12_000, fallbacks: [],
         user: `아래 발언을 뜻과 말투(~해요 체)는 그대로 두고 다시 써 주세요. 새 내용을 더하지 마세요.
-${format ? `- 형식(반드시 지킬 것): "${format}"${fmtMust.length ? ` 다음 말은 글자 그대로 들어가야 합니다: ${fmtMust.map((k) => `'${k}'`).join(", ")}.` : ""} 형식의 부분을 빼지 말고 각 부분을 짧게 쓰세요.` : `- ${LEN[lenOf(input)].max}문장 이내. 동의·맞장구·이름 부르기는 빼고, 이 자리에서 아직 안 나온 새 생각 하나를 남기세요.`}
+${format ? `- 형식(반드시 지킬 것): "${format}"${fmtMust.length ? ` 다음 말은 글자 그대로 들어가야 합니다: ${fmtMust.map((k) => `'${k}'`).join(", ")}.` : ""} 형식의 부분을 빼지 말고 각 부분을 짧게 쓰세요.` : closing ? "- 3문장 이내. 회의를 갈무리하는 총평(어디서 시작해 어디까지 왔는지, 의미 있었던 지점, 남은 것)의 뼈대는 유지하세요." : `- ${LEN[lenOf(input)].max}문장 이내. 동의·맞장구·이름 부르기는 빼고, 이 자리에서 아직 안 나온 새 생각 하나를 남기세요.`}
 - 길이: ${capTo}자 이내.
 
 발언: "${utterance}"
