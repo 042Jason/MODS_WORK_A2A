@@ -465,7 +465,7 @@ async function reviewTurn(llm, persona, input, state) {
   const format = String(input.format || "").trim().slice(0, 300);
   const cite = Boolean(input.cite), web = Boolean(input.web) && Boolean(llm.webOk) && !llm.mock ? "tool" : false;
   const hasDoc = Boolean(document?.text);
-  const citations = [];
+  const citations = [], t0 = Date.now();
   const A = agendaParts(input, 36000, { query: `${input.issue || ""} ${request?.text || ""} ${recentText(transcript, 3)}`, k: persona.id === "critic" ? 7 : 4 });
   const out = llm.mock ? mockMember(persona.id, { document, myTurn, phase, topic: input.topic, style: styleOf(input), ledger: input.ledger || [] }) : await chatJSON({
     ...llm, system: persona.system, temperature: 0.8, maxTokens: 2500, cachePrefixLen: A.stable.length,
@@ -488,7 +488,18 @@ ${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당�
 [근거 표기] utterance의 핵심 주장에는 근거를 대고, JSON에 "sources" 배열을 1~3개 덧붙이세요: [{"claim": "뒷받침하는 주장 (25자 이내)", "title": "자료·기관·문헌 이름", "where": "첨부 자료면 쪽·문단, 웹 문서면 URL, 그 밖은 발행처·연도", "type": "doc" | "web" | "memory"}]. doc=이번 회의 첨부 자료, web=이번 요청에 함께 주어진 웹 검색 결과, memory=당신이 기억하는 지식입니다. 웹 검색 결과로 주어지지 않은 URL은 절대 지어내지 마세요. 기억에 의존한 근거는 memory로 적고, 정확한 출처가 확실하지 않으면 title에 아는 만큼만 쓰세요. 근거가 없으면 빈 배열로 둡니다.` : ""}${web ? `
 [검색 도구] 당신은 웹 검색 도구를 쓸 수 있습니다. 매번 쓰지 마세요. 당신의 역할에 비추어 ${persona.search || "최신 사실과 숫자"}을(를) 확인해야 발언이 탄탄해질 때만 한두 번 검색하세요. 검색했다면 JSON에 "searched": "무엇을 찾아봤는지 (25자 이내)"를 적고, 검색하지 않았다면 빈 문자열로 두세요. 검색 결과와 당신의 기억이 다르면 검색 결과를 따르되 그 사실을 말하세요.` : ""}`,
   });
-  const utterance = (format ? String(out.utterance || "").trim() : fitLength(out.utterance, input)) || "잠시 생각을 정리해 볼게요.";
+  let utterance = (format ? String(out.utterance || "").trim() : fitLength(out.utterance, input)) || "잠시 생각을 정리해 볼게요.";
+  // 글자 수 맞추기: 지시해도 한 문장을 길게 쓰는 모델이 있어서, 기준을 넘으면 같은 모델에게 한 번 더 줄여 달라고 해요(시간이 남을 때만)
+  const [capOver, capTo] = { short: [42, 35], normal: [90, 70], long: [190, 150] }[lenOf(input)];
+  let shortened = false;
+  if (!format && !llm.mock && utterance.length > capOver && Date.now() - t0 < 36_000) {
+    try {
+      const s = await chatJSON({ ...llm, system: "당신은 말을 짧게 다듬는 편집자입니다.", temperature: 0.2, maxTokens: 400, budgetMs: 10_000, fallbacks: [],
+        user: `아래 발언을 뜻과 말투(~해요 체)는 그대로 두고 ${capTo}자 이내, ${LEN[lenOf(input)].max}문장 이내로 줄이세요. 가장 중요한 생각 하나만 남기고 이유·예시·부연은 빼세요. 새 내용을 더하지 마세요.\n\n발언: "${utterance}"\n\nJSON 하나만 출력합니다: {"utterance": "줄인 발언"}` });
+      const t = fitLength(String(s?.utterance || "").trim(), input);
+      if (t && t.length < utterance.length) { utterance = t; shortened = true; }
+    } catch { /* 줄이기에 실패하면 원래 발언을 그대로 써요 */ }
+  }
   let stance = ["동의", "우려", "보류"].includes(out.stance) ? out.stance : "보류";
   let confidence = Math.max(0, Math.min(100, parseInt(out.confidence, 10) || 50));
   // 동조 방지: 입장이나 확신(20%p 넘게)을 바꾸려면 누구의 어떤 근거 때문인지 있어야 해요. 없으면 바꾼 것으로 치지 않아요

@@ -525,6 +525,7 @@ dialog pre{margin:0;max-height:62vh;overflow:auto;background:#0B0B0B;color:#E4E4
 .cell.skip{opacity:.45;background:repeating-linear-gradient(135deg,var(--hair-soft) 0 4px,#fff 4px 8px)}
 .cmt .meta .phase.early,.vblock .early{color:var(--muted)}
 .sysline{margin:12px 0;padding:10px 14px;border-radius:12px;background:#FEF3F2;border:1px solid #FECDCA;color:#B42318;font-size:13.5px;line-height:1.5}
+.sysline.note{background:var(--soft);border-color:var(--hair);color:var(--ink)}
 .sysline small{display:block;color:#912018;opacity:.8;margin-top:3px;font-size:12px;word-break:break-all}
 .cmt.void{opacity:.45}
 /* 후속 질문 */
@@ -1790,6 +1791,8 @@ async function afterMemberTurn(m, i, phase, turn, total, next, r) {
   for (const x of r.data.resolves || []) { const o = L.find((y) => y.id === x.id && y.status === "open"); if (o) { Object.assign(o, { status: x.how, resolvedBy: S.agents[next].name, resolveWhy: x.why, resolvedTurn: turn }); done.push({ ...x, text: o.text }); } }
   if (r.data.unjustified) m.unjustified = (m.unjustified || 0) + 1;
   const dm = meetingStyle() !== "free";   // 자유 토론은 편한 대화라 기준 칩·반론·입장 변경 표시를 빼요
+  // 웹 검색이 실제로 돌았는지 눈으로 확인할 수 있게 세어 둬요 (도구를 받은 발언 / 실제로 검색한 발언 / 찾은 문서)
+  if (r.data.webUsed) { const w = (m.web ||= { given: 0, used: 0, hits: 0 }); w.given++; if (r.data.webHits) { w.used++; w.hits += r.data.webHits; toast(`🔎 ${S.agents[next].name} 님이 웹에서 ${r.data.webHits}건을 찾아봤어요.`); } }
   logMsg({ id: next, text: r.text, ask, stance, confidence, position, thought: thoughts, raw: r.raw, model, turn, refs: r.data.refs, sources: r.data.sources, searched: r.data.searched,
     criterion: dm ? r.data.criterion : "", changedBecause: dm ? r.data.changedBecause : "", unjustified: dm && r.data.unjustified, objections: dm ? newObj : [], resolves: dm ? done : [], fallbackFrom: r.data.fallbackFrom });
   drawLedger();
@@ -1835,6 +1838,7 @@ async function concludeMeeting(m, i, { early = false } = {}) {
   setSpeaking("moderator"); markCell(i, "done", "moderator"); m.cells[i] = "moderator"; drawMinds();
   m.early = early ? { doneTurns: m.i - ss, totalTurns: total - ss } : null;
   m.i = total; m.status = "done"; clearSnapshot();
+  if (answerOpts().web || m.web) { const w = m.web || { given: 0, used: 0, hits: 0 }; logPane().insertAdjacentHTML("beforeend", `<div class="sysline note"><b>🔎 웹 검색</b> 검색 도구를 받은 발언 ${w.given}개 중 ${w.used}개가 실제로 검색했고, 웹 문서 ${w.hits}건을 찾았어요.${w.given && !w.used ? " 이번 회의에서는 참석자들이 검색이 필요 없다고 판단했어요." : !w.given ? " 검색 도구가 전달되지 않았어요. 설정의 웹 검색과 키 모드를 확인해 주세요." : ""}</div>`); }
   if (review) {
     S.review = review; renderReview(review); renderTable("done", { review }); showTab("review"); archiveSession();
     const vd = `'${esc(review.verdict)}'${josaIeyo(review.verdict)}`, head = review.style && review.style !== "review" ? "한 줄 정리는" : "판정은";
@@ -2372,14 +2376,18 @@ let lastConf = 0;   // 방금 답과 함께 고른 확신도 (1~5, 안 골랐으
 function askUserQuestion(fromId, question, target = "me", opts = {}) {   // 답하거나 넘길 때까지 기다려요. 멈추기·새 회의면 그만둬요
   return new Promise((resolve, reject) => {
     const sig = S.abort?.signal, who = S.agents[fromId]?.name || "사회자", me = meProfile(humanIds().includes(target) ? target : "me");
-    pendingAsk = { resolve, fromId, who: me.id, conf: !!opts.conf, label: opts.label || "답변", confValue: 0 }; lastConf = 0;
+    if (sig?.aborted) return reject(new DOMException("회의를 멈췄어요.", "AbortError"));
+    // 멈추기 신호는 '이 질문'에만 반응해야 해요. 앞서 끝난 질문의 신호가 지금 질문을 지워 버리면 회의가 멈추지도 이어지지도 않아요
+    const onAbort = () => { if (pendingAsk === mine) { endAsk(); reject(new DOMException("회의를 멈췄어요.", "AbortError")); } };
+    const mine = { resolve: (v) => { sig?.removeEventListener("abort", onAbort); resolve(v); }, fromId, who: me.id, conf: !!opts.conf, label: opts.label || "답변", confValue: 0 };
+    pendingAsk = mine; lastConf = 0;
     $("#live-from").textContent = who; $("#live-me").textContent = me.name; $("#live-q-text").textContent = question;
     setSpeaking(me.id, "thinking"); const sp = $(`#seat-${me.id} .sel span`); if (sp) sp.textContent = "답을 기다려요"; moveCursor(me.id);
     showBubble(fromId, question);
     if (isMobile()) setView("log");
     showTab("log"); updateLive(); setTimeout(() => $("#live-text").focus(), 60);
     cast(`${fromId === "moderator" ? "사회자가" : `${who} 님이`} ${me.name} 님께 물었어요. 답을 기다리는 중이에요.`, fromId);
-    sig?.addEventListener("abort", () => { if (pendingAsk) { endAsk(); reject(new DOMException("회의를 멈췄어요.", "AbortError")); } }, { once: true });
+    sig?.addEventListener("abort", onAbort, { once: true });
   });
 }
 function endAsk(clear) { pendingAsk = null; setSpeaking(null); moveCursor(null); if (clear) $("#live-text").value = ""; updateLive(); }   // 적던 글은 이 칸에서 보냈을 때만 지워요(폰으로 답했거나 차례가 넘어가도 남겨 둬요)
