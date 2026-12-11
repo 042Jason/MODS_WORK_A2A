@@ -3,7 +3,7 @@
 // 보내기 전에 글을 고칠 수 있게 자동으로 보내지는 않아요. 운영자 키는 서버에만 있고, 브라우저는 잠깐 쓰는 임시 키만 받아요.
 (() => {
   const WS_URL = "wss://stt-rt.soniox.com/transcribe-websocket";
-  const RATE = 16000, MAX_MS = 60000, QUIET_MS = 12000;
+  const RATE = 16000, MAX_MS = 300000, QUIET_MS = 90000;   // 멈춤을 누를 때까지 계속 받아 적어요. 켜 둔 채 잊었을 때만 5분(조용하면 1분 30초) 뒤에 꺼요
   let cur = null;   // 지금 받아쓰는 세션 (한 번에 하나만)
   let closing = null;   // 멈추는 중인 세션 (남은 글을 마저 받는 1~2초 동안)
 
@@ -94,7 +94,6 @@ html:not(.stt-on) .mic.auto{display:none}
       if ((m.tokens || []).length) { s.heard = true; s.lastAt = Date.now(); }
       if (cur === s || s.stopping) { s.interim = s.stopping ? "" : interim; show(s); }
       if (m.finished) { s.done?.(); return; }
-      if (ended && cur === s && s.final.trim()) stop();   // 말이 끝나면 알아서 멈춰요
     };
     ws.onerror = () => { if (cur === s) stop("받아쓰기 연결이 끊겼어요. 다시 눌러 주세요."); };
     ws.onclose = () => { s.done?.(); if (cur === s) stop(s.heard ? "" : "받아쓰기 연결이 끊겼어요. 다시 눌러 주세요."); };
@@ -128,7 +127,7 @@ html:not(.stt-on) .mic.auto{display:none}
       if (cur !== s) return;
       s.key = j.api_key; s.models = Array.isArray(j.models) && j.models.length ? j.models : ["stt-rt-v6"];
       connect(s, 0);
-      s.maxT = setTimeout(() => cur === s && stop(s.final.trim() ? "" : "한 번에 1분까지 받아 적어요."), MAX_MS);
+      s.maxT = setTimeout(() => cur === s && stop(s.final.trim() ? "" : "한 번에 5분까지 받아 적어요."), MAX_MS);
       s.quietT = setInterval(() => { if (cur === s && Date.now() - s.lastAt > QUIET_MS) stop(); }, 1000);
     } catch (e) {
       const denied = e && (e.name === "NotAllowedError" || e.name === "SecurityError"), none = e && (e.name === "NotFoundError" || e.name === "OverconstrainedError");
