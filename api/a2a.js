@@ -494,7 +494,7 @@ ${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당�
   let shortened = false;
   if (!format && !llm.mock && utterance.length > capOver && Date.now() - t0 < 36_000) {
     try {
-      const s = await chatJSON({ ...llm, system: "당신은 말을 짧게 다듬는 편집자입니다.", temperature: 0.2, maxTokens: 400, budgetMs: 10_000, fallbacks: [],
+      const s = await chatJSON({ ...llm, system: "당신은 말을 짧게 다듬는 편집자입니다.", temperature: 0.2, maxTokens: 1500, budgetMs: 12_000, fallbacks: [],
         user: `아래 발언을 뜻과 말투(~해요 체)는 그대로 두고 ${capTo}자 이내, ${LEN[lenOf(input)].max}문장 이내로 줄이세요. 가장 중요한 생각 하나만 남기고 이유·예시·부연은 빼세요. 새 내용을 더하지 마세요.\n\n발언: "${utterance}"\n\nJSON 하나만 출력합니다: {"utterance": "줄인 발언"}` });
       const t = fitLength(String(s?.utterance || "").trim(), input);
       if (t && t.length < utterance.length) { utterance = t; shortened = true; }
@@ -552,7 +552,7 @@ ${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당�
     said: [...(state.said || []), utterance].slice(-6),
     stances: [...(state.stances || []), { turn, stance, confidence, position }],
   };
-  return { text: utterance, data: { stance, confidence, position, ask, wantsUser, phase, refs: A.refs, thoughts: newState.notes, sources, webUsed: Boolean(web), webHits: citations.length, searched: citations.length ? String(out.searched || "").trim().slice(0, 40) || "웹 검색" : "",
+  return { text: utterance, data: { stance, confidence, position, ask, wantsUser, shortened, phase, refs: A.refs, thoughts: newState.notes, sources, webUsed: Boolean(web), webHits: citations.length, searched: citations.length ? String(out.searched || "").trim().slice(0, 40) || "웹 검색" : "",
     criterion, changedBecause: shifted && !unjustified ? changedBecause : "", unjustified, redTeamBlocked, objections, resolves }, newState };
 }
 
