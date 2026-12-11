@@ -1705,7 +1705,11 @@ async function runFrom() {
       // 나도 참여 중이면: 사회자가 필요하다고 볼 때(라운드마다 한 번까지) 먼저 나에게 따로 묻고, 답을 들은 뒤 다음 사람을 불러요
       if (handUp && !askUser) askUser = `${meProfile(handId).name} 님, 손을 드셨네요. 말씀해 주세요.`;
       if (handUp) raiseHand(false);
-      if (askUser && meOn() && (handUp || !(m.asked ||= {})[phase])) {
+      // 사람이 묻히지 않게: 라운드마다 한 번은 기본, AI 발언이 두 번 이어졌으면 그때마다 사람에게 물어요
+      const aiRun = (() => { let n = 0; for (let k = S.transcript.length - 1; k >= 0; k--) { const r = S.transcript[k].role; if (r === "me") break; if (r !== "moderator") n++; } return n; })();
+      const needHuman = meOn() && aiRun >= (humans().length > 1 ? 2 : 3);
+      if (needHuman && !askUser) askUser = "방금 나온 이야기, 어떻게 들으셨어요? 편하게 한마디 해 주세요.";   // 사회자가 안 물었어도 AI끼리만 이어지면 화면이 사람에게 차례를 돌려요
+      if (askUser && meOn() && (handUp || !(m.asked ||= {})[phase] || needHuman)) {
         (m.asked ||= {})[phase] = true;
         // 누구에게 묻는지: 손 든 사람 → 사회자가 지목한 사람 → 아직 가장 덜 말한 사람
         const said = (id) => S.transcript.filter((t) => t.role === "me" && (t.who || "me") === id).length;
@@ -2054,7 +2058,7 @@ const ROOM_KEY = "meetingroom.room";
 let room = null, roomTimer = null, roomBusy = false, roomKick = null;
 function roomState() {   // 폰에 보여 줄 지금 상황 (키·속마음·설정은 보내지 않아요)
   const m = S.meeting, st = !m ? (S.doc?.prompt ? "ready" : "idle") : m.status === "done" ? "done" : m.status === "paused" ? "paused" : "running";
-  return { topic: String(S.doc?.prompt || "").slice(0, 160), status: st, turn: m && st !== "done" ? `${Math.min(m.i + 1, m.plan.length)}/${m.plan.length}턴` : "",
+  return { topic: String(S.doc?.prompt || "").slice(0, 600), status: st, turn: m && st !== "done" ? `${Math.min(m.i + 1, m.plan.length)}/${m.plan.length}턴` : "",
     seats: humans().map((h) => ({ id: h.id, name: h.name })),
     ask: pendingAsk ? { who: pendingAsk.who, from: S.agents[pendingAsk.fromId]?.name || "사회자", q: $("#live-q-text").textContent, conf: !!pendingAsk.conf } : null,
     reflected: Object.entries(S.meeting?.stances || {}).filter(([, s]) => s.post).map(([id]) => id),
@@ -2333,12 +2337,12 @@ function askUserQuestion(fromId, question, target = "me", opts = {}) {   // 답�
     sig?.addEventListener("abort", () => { if (pendingAsk) { endAsk(); reject(new DOMException("회의를 멈췄어요.", "AbortError")); } }, { once: true });
   });
 }
-function endAsk() { pendingAsk = null; setSpeaking(null); moveCursor(null); $("#live-text").value = ""; updateLive(); }
+function endAsk(clear) { pendingAsk = null; setSpeaking(null); moveCursor(null); if (clear) $("#live-text").value = ""; updateLive(); }   // 적던 글은 이 칸에서 보냈을 때만 지워요(폰으로 답했거나 차례가 넘어가도 남겨 둬요)
 function liveSend() {
   const t = $("#live-text").value.trim();
   if (pendingAsk) {
     if (!t) return toast("답을 적거나 '이번엔 넘기기'를 눌러 주세요.");
-    const p = pendingAsk; lastConf = p.confValue || 0; endAsk(); meSays(t, p.label || "답변", S.agents[p.fromId]?.name, p.who); p.resolve(t); return;
+    const p = pendingAsk; lastConf = p.confValue || 0; endAsk(true); meSays(t, p.label || "답변", S.agents[p.fromId]?.name, p.who); p.resolve(t); return;
   }
   if (!t) return;
   meSays(t, "한마디"); $("#live-text").value = "";

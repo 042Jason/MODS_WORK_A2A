@@ -42,8 +42,12 @@ textarea.inp{resize:none;min-height:88px}
 .seat small{display:block;font-size:12.5px;opacity:.7}
 .status{background:var(--navy);color:#fff;border-radius:18px;padding:14px 16px}
 .status .eyebrow{color:#B9B6E0}
-.status p{font-size:15px;margin-top:4px;overflow-wrap:anywhere}
-.ask{border-color:var(--select);box-shadow:0 0 0 3px rgba(13,153,255,.18)}
+.status p{font-size:15px;margin-top:4px;overflow-wrap:anywhere;white-space:pre-wrap}
+.status p.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.status .more{margin-top:6px;border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;border-radius:999px;padding:4px 12px;font-size:12.5px;min-height:30px}
+.card.asked{border-color:var(--select);box-shadow:0 0 0 3px rgba(13,153,255,.18)}
+.ask{border-bottom:1px solid var(--hair);margin-bottom:12px}
+.wait{background:#FFF4B8;border-radius:12px;padding:8px 12px;font-size:13.5px;margin-bottom:10px}
 .ask .who{font-size:13.5px;color:var(--muted)}
 .ask .q{font-size:17px;font-weight:650;margin:4px 0 12px;overflow-wrap:anywhere}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -54,7 +58,7 @@ textarea.inp{resize:none;min-height:88px}
 .quick button.on{background:#FFD43B;border-color:var(--ink);font-weight:650}
 .back{border:1.5px solid var(--ink);background:#fff;border-radius:999px;min-height:36px;padding:4px 12px 4px 9px;font-size:13.5px;font-weight:650;display:inline-flex;align-items:center;gap:4px}
 .logbox{position:relative}
-.log{display:grid;gap:10px;margin-top:8px;max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-right:2px}
+.log{display:grid;gap:10px;margin-top:8px;max-height:38vh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-right:2px}
 .log .mod b{color:var(--navy)}
 .lognew{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);border:0;background:var(--ink);color:#fff;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:650;box-shadow:0 6px 18px rgba(0,0,0,.2)}
 .lv{display:inline-flex;gap:6px;margin:2px 0 8px}.lv button{width:38px;height:38px;border-radius:50%;border:1.5px solid var(--hair);background:#fff;font-family:var(--mono);font-size:13px}.lv button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -100,7 +104,7 @@ textarea.inp{resize:none;min-height:88px}
 
   <!-- 3. 회의 -->
   <section id="v-room" hidden>
-    <div class="status"><span class="eyebrow" id="st-eyebrow">대기 중</span><p id="st-topic">진행 화면에서 회의를 시작하면 여기에 보여요.</p></div>
+    <div class="status"><span class="eyebrow" id="st-eyebrow">대기 중</span><p id="st-topic" class="clamp">진행 화면에서 회의를 시작하면 여기에 보여요.</p><button type="button" class="more" id="st-more" hidden>주제 전체 보기</button></div>
     <div class="card rv" id="rv" hidden style="margin-top:12px"></div>
     <div class="card rf" id="rf" hidden style="margin-top:12px">
       <span class="eyebrow">돌아보기</span><h1 style="font-size:19px;margin-top:2px">회의 전후로 내 생각이 어떻게 달라졌나요?</h1>
@@ -111,15 +115,16 @@ textarea.inp{resize:none;min-height:88px}
       <label>이 회의가 스스로 생각하는 데 도움이 됐나요? (1 전혀 · 5 매우)</label><span class="lv" id="rf-help"></span>
       <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="pill dark" id="rf-send">남기기</button></div>
     </div>
-    <div class="card ask" id="ask" hidden style="margin-top:12px">
-      <div class="who"><b id="ask-from">사회자</b> 님이 <b id="ask-me">나</b> 님께 물어요</div>
-      <div class="q" id="ask-q"></div>
-      <div class="voice"><textarea class="inp" id="ask-text" maxlength="300" placeholder="답을 적어 주세요" enterkeyhint="send"></textarea><button class="mic" id="ask-mic" hidden></button></div>
-      <div id="ask-conf" hidden style="margin-top:10px"><span class="eyebrow" style="display:block;margin-bottom:5px">이 생각에 얼마나 확신하나요? (1 낮음 · 5 높음)</span><span class="lv" id="ask-lv"></span></div>
-      <div class="row" style="margin-top:10px"><button class="pill" id="ask-skip">이번엔 넘기기</button><span class="spacer"></span><button class="pill dark" id="ask-send">답하기</button></div>
-    </div>
+    <div class="card logbox" style="margin-top:12px"><div class="row"><span class="eyebrow">회의록</span><span class="spacer"></span><span class="eyebrow" id="log-n"></span></div>
+      <div class="log" id="log"><p class="help">아직 발언이 없어요.</p></div><button class="lognew" id="log-new" type="button" hidden></button></div>
+    <!-- 입력은 한 칸이에요. 질문을 받으면 같은 칸이 '답하기'로 바뀌어서, 미리 적어 둔 글이 사라지지 않아요 -->
     <div class="card" id="say" style="margin-top:12px">
       <div class="row" style="margin-bottom:8px"><span class="ava" id="me-ava">나</span><b id="me-name">나</b><span class="spacer"></span><button class="pill" id="leave" style="min-height:36px;padding:6px 12px;font-size:13px">자리에서 나가기</button></div>
+      <div class="ask" id="ask" hidden>
+        <div class="who"><b id="ask-from">사회자</b> 님이 <b id="ask-me">나</b> 님께 물어요</div>
+        <div class="q" id="ask-q"></div>
+      </div>
+      <div class="wait" id="wait" hidden></div>
       <div class="quick" id="quick">
         <button type="button" data-say="좋아요, 그 방향에 동의해요.">👍 동의해요</button>
         <button type="button" data-say="그 부분은 근거가 조금 더 궁금해요.">🤔 근거가 궁금해요</button>
@@ -128,10 +133,9 @@ textarea.inp{resize:none;min-height:88px}
         <button type="button" id="hand">✋ 발언 신청</button>
       </div>
       <div class="voice"><textarea class="inp" id="say-text" maxlength="300" placeholder="회의에 한마디 하기" enterkeyhint="send"></textarea><button class="mic" id="say-mic" hidden></button></div>
-      <div class="row" style="margin-top:10px"><p class="help" id="say-help" style="flex:1"></p><button class="pill dark" id="say-send">말하기</button></div>
+      <div id="ask-conf" hidden style="margin-top:10px"><span class="eyebrow" style="display:block;margin-bottom:5px">이 생각에 얼마나 확신하나요? (1 낮음 · 5 높음)</span><span class="lv" id="ask-lv"></span></div>
+      <div class="row" style="margin-top:10px"><button class="pill" id="ask-skip" hidden>이번엔 넘기기</button><p class="help" id="say-help" style="flex:1"></p><button class="pill dark" id="say-send">말하기</button></div>
     </div>
-    <div class="card logbox" style="margin-top:12px"><div class="row"><span class="eyebrow">회의록</span><span class="spacer"></span><span class="eyebrow" id="log-n"></span></div>
-      <div class="log" id="log"><p class="help">아직 발언이 없어요.</p></div><button class="lognew" id="log-new" type="button" hidden></button></div>
   </section>
 
   <section class="card" id="v-gone" hidden>
@@ -152,6 +156,7 @@ const STATUS = { idle: "주제를 정하는 중", ready: "곧 시작해요", run
 let code = (location.pathname.match(/^\/j\/([A-Za-z0-9]+)/)?.[1] || new URLSearchParams(location.search).get("room") || "").toUpperCase();
 let token = "", seat = null, pick = null, state = null, taken = {}, timer = null, answered = "", busy = false;
 let extra = { log: [], review: null }, have = "", shown = 0, unseen = 0, view = "v-code", fails = 0;
+let lastAsk = "", preDone = false;   // 직전에 보이던 질문, 처음 생각(확신도와 함께)을 이미 보냈는지
 const lvVal = { ask: 0, conf: 0, help: 0 };   // 1~5 고르는 칩의 값
 function lvDraw(elId, key) { const el = $(elId); el.innerHTML = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="${lvVal[key] === n ? "on" : ""}" data-n="${n}" aria-pressed="${lvVal[key] === n}">${n}</button>`).join(""); el.querySelectorAll("button").forEach((b) => (b.onclick = () => { lvVal[key] = +b.dataset.n; lvDraw(elId, key); })); }
 const KEY = () => `ensembly.room.${code}`;
@@ -178,21 +183,33 @@ function drawSeats() {
 function drawRoom() {
   const st = state || {}, me = (st.seats || []).find((s) => s.id === seat) || { name: "나" };
   $("#st-eyebrow").textContent = `${STATUS[st.status] || "대기 중"}${st.turn ? ` · ${st.turn}` : ""}`;
-  $("#st-topic").textContent = st.status === "done" && st.headline ? st.headline : st.topic || "진행 화면에서 회의를 시작하면 여기에 보여요.";
+  const topicText = st.status === "done" && st.headline ? st.headline : st.topic || "진행 화면에서 회의를 시작하면 여기에 보여요.";
+  if ($("#st-topic").textContent !== topicText) { $("#st-topic").textContent = topicText; $("#st-topic").classList.add("clamp"); $("#st-more").textContent = "주제 전체 보기"; }
+  $("#st-more").hidden = $("#st-topic").classList.contains("clamp") && !($("#st-topic").scrollHeight > $("#st-topic").clientHeight + 2);   // 세 줄을 넘는 긴 주제만 펼치기 버튼을 보여요
   $("#me-name").textContent = me.name; $("#me-ava").textContent = me.name.slice(0, 1); $("#me-ava").style.background = COLOR[seat] || "#0A0A0A";
   const ask = st.ask && st.ask.who === seat && answered !== st.ask.q ? st.ask : null;
   if (!st.ask || st.ask.who !== seat) answered = "";
-  const wasHidden = $("#ask").hidden;
-  $("#ask").hidden = !ask; $("#say").hidden = !!ask;
-  $("#ask-conf").hidden = !ask?.conf; if (ask?.conf && wasHidden) { lvVal.ask = 0; lvDraw("#ask-lv", "ask"); }
+  const live = st.status === "running" || st.status === "paused";
+  // 다른 사람이 '처음 생각'을 답하는 동안: 내 차례가 오기 전에 미리 적고 확신도도 골라 둘 수 있어요
+  const waiting = !ask && st.ask?.conf && st.ask.who !== seat && !preDone;
+  if (!live) preDone = false;
+  const askKey = ask ? ask.q : "";
+  if (askKey && askKey !== lastAsk) { try { navigator.vibrate?.(120); } catch {} setTimeout(() => $("#say").scrollIntoView({ block: "end", behavior: "smooth" }), 50); }
+  lastAsk = askKey;
+  $("#ask").hidden = !ask; $("#say").classList.toggle("asked", !!ask); $("#quick").hidden = !!ask; $("#ask-skip").hidden = !ask;
+  $("#wait").hidden = !waiting; if (waiting) $("#wait").textContent = "곧 내 차례예요. 처음 생각과 확신도를 미리 적어 두면, 질문이 왔을 때 그대로 보낼 수 있어요.";
+  const showConf = !!(ask?.conf || waiting);
+  if (showConf && $("#ask-conf").hidden) lvDraw("#ask-lv", "ask");
+  $("#ask-conf").hidden = !showConf;
+  if (ask) { $("#ask-from").textContent = ask.from || "사회자"; $("#ask-me").textContent = me.name; $("#ask-q").textContent = ask.q; }
+  $("#say-text").placeholder = ask ? "답을 적어 주세요" : waiting ? "처음 생각을 미리 적어 두세요" : "회의에 한마디 하기";
+  $("#say-send").textContent = ask ? "답하기" : "말하기";
   // 회의가 끝나면 돌아보기를 적어요 (이미 적었으면 숨겨요)
   const needRf = st.status === "done" && !(st.reflected || []).includes(seat) && !rfSent;
   if (needRf && $("#rf").hidden) { lvDraw("#rf-conf", "conf"); lvDraw("#rf-help", "help"); }
   $("#rf").hidden = !needRf; if (st.status !== "done") rfSent = false;
-  if (ask) { $("#ask-from").textContent = ask.from || "사회자"; $("#ask-me").textContent = me.name; $("#ask-q").textContent = ask.q; if (wasHidden) { try { navigator.vibrate?.(120); } catch {} $("#ask").scrollIntoView({ block: "start", behavior: "smooth" }); } }
-  const live = st.status === "running" || st.status === "paused";
-  $("#say-send").disabled = !live; $("#hand").disabled = !live; $("#quick").querySelectorAll("[data-say]").forEach((b) => (b.disabled = !live));
-  $("#say-help").textContent = live ? "" : st.status === "done" ? "회의가 끝났어요." : "회의가 시작되면 말할 수 있어요.";
+  $("#say-send").disabled = !ask && (!live || waiting); $("#hand").disabled = !live; $("#quick").querySelectorAll("[data-say]").forEach((b) => (b.disabled = !live));
+  $("#say-help").textContent = ask ? "" : waiting ? "질문이 오면 보낼 수 있어요." : live ? "" : st.status === "done" ? "회의가 끝났어요." : "미리 적어 둘 수 있어요. 회의가 시작되면 보낼 수 있어요.";
   $("#hand").classList.toggle("on", st.hand === seat);
   drawLog(me.name); drawReview(me.name);
 }
@@ -221,14 +238,29 @@ function drawReview(myName) {
     ${mine.length ? `<h3>내가 받은 배지</h3>${mine.map((b) => `<div class="aw mine"><b>🏅 ${esc(b.name)}</b><br>${esc(b.reason)}</div>`).join("")}` : ""}
     ${(v.blocks || []).filter((b) => b.items.length).map((b) => `<h3>${esc(b.title)} <span class="eyebrow">${b.items.length}개</span></h3>${b.items.map((i) => `<div class="it">${i.where ? `<span class="eyebrow">${esc(i.where)}</span> ` : ""}${esc(i.title)}${i.by ? `<span class="by">${esc(i.by)}</span>` : ""}${i.detail ? `<small>${esc(i.detail)}</small>` : ""}</div>`).join("")}`).join("")}
     ${others.length ? `<h3>오늘의 배지</h3>${others.map((b) => `<div class="aw"><b>${esc(b.name)}</b> · ${esc(b.to)}<br>${esc(b.reason)}</div>`).join("")}` : ""}
-    ${v.score != null ? `<h3>회의 품질 점수 <span class="eyebrow">${v.score}점</span></h3>${(v.rows || []).filter((r) => r.value != null).map((r) => `<div class="it" style="border:0;padding:5px 0">${esc(r.label)} <span class="eyebrow">${r.value}</span><div class="bar"><i style="width:${Math.max(0, Math.min(100, r.value))}%"></i></div></div>`).join("")}` : ""}`;
+    ${v.score != null ? `<h3>회의 품질 점수 <span class="eyebrow">${v.score}점</span></h3>${(v.rows || []).filter((r) => r.value != null).map((r) => `<div class="it" style="border:0;padding:5px 0">${esc(r.label)} <span class="eyebrow">${r.value}</span><div class="bar"><i style="width:${Math.max(0, Math.min(100, r.value))}%"></i></div></div>`).join("")}` : ""}
+    <div class="row" style="margin-top:14px"><span class="spacer"></span><button type="button" class="pill" id="rv-dl">결과 내려받기</button></div>`;
+  $("#rv-dl").onclick = () => downloadResult(myName);
   el.scrollIntoView({ block: "start", behavior: "smooth" }); try { navigator.vibrate?.(80); } catch {}
+}
+// 폰에서도 결과를 파일로 가져갈 수 있어요 (결론 + 폰에 보이는 회의록)
+function downloadResult(myName) {
+  const v = extra.review; if (!v) return;
+  const L = [`# Ensembly 회의 결과`, ``, `- 주제: ${state?.topic || ""}`, `- 내려받은 사람: ${myName}`, `- 내려받은 때: ${new Date().toLocaleString("ko-KR")}`, ``, `## ${v.label || "결론"}: ${v.verdict || ""}`, ``, v.headline || ""];
+  if (v.decision) L.push(``, `**결정** ${v.decision}`);
+  for (const b of (v.blocks || []).filter((b) => b.items.length)) { L.push(``, `## ${b.title}`, ``); for (const i of b.items) L.push(`- ${i.where ? `[${i.where}] ` : ""}${i.title}${i.by ? ` (${i.by})` : ""}${i.detail ? `\n  - ${i.detail}` : ""}`); }
+  if ((v.badges || []).length) { L.push(``, `## 오늘의 배지`, ``); for (const b of v.badges) L.push(`- ${b.name} · ${b.to}: ${b.reason}`); }
+  if (v.score != null) { L.push(``, `## 회의 품질 점수: ${v.score}점`, ``); for (const r of (v.rows || []).filter((r) => r.value != null)) L.push(`- ${r.label}: ${r.value}`); }
+  const log = extra.log || [];
+  if (log.length) { L.push(``, `## 회의록${log.length >= 80 ? " (마지막 80개 발언)" : ""}`, ``); for (const t of log) L.push(`**${t.speaker}** ${t.text}`, ``); }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([L.join("\n")], { type: "text/markdown;charset=utf-8" })); a.download = `Ensembly_결과_${code}.md`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast("결과 파일을 내려받았어요.");
 }
 async function refresh() {
   if (!code || busy || document.hidden) return;
   try {
     const r = await api("state", { have });
-    $("#ask-mic").hidden = $("#say-mic").hidden = !r.stt; window.EnsemblyVoice?.enable(r.stt);
+    $("#say-mic").hidden = !r.stt; window.EnsemblyVoice?.enable(r.stt);
     state = r.state; taken = r.taken || {}; fails = 0; $("#net").classList.remove("on");
     if (r.extra) { extra = { log: r.extra.log || [], review: r.extra.review || null }; have = state.xv || ""; }
     if (r.you) { seat = r.you; show("v-room"); drawRoom(); }
@@ -255,14 +287,23 @@ $("#seat-go").onclick = async () => {
   catch (e) { toast(e.message); }
   finally { busy = false; refresh(); }
 };
-$("#ask-send").onclick = async () => { const t = $("#ask-text").value.trim(); if (!t) return toast("답을 적거나 '이번엔 넘기기'를 눌러 주세요."); const q = state?.ask?.q || ""; if (await send("answer", t, { conf: state?.ask?.conf ? lvVal.ask : 0 })) { answered = q; $("#ask-text").value = ""; toast("답을 보냈어요."); drawRoom(); } };
 let rfSent = false;
 $("#rf-send").onclick = async () => { const t = $("#rf-text").value.trim(); if (!t && !lvVal.help) return toast("지금 생각을 적거나 도움이 된 정도를 골라 주세요.");
   if (await send("reflect", t, { conf: lvVal.conf, help: lvVal.help, note: $("#rf-note").value.trim() })) { rfSent = true; $("#rf-text").value = ""; $("#rf-note").value = ""; lvVal.conf = lvVal.help = 0; toast("돌아보기를 남겼어요. 고마워요!"); drawRoom(); } };
 $("#ask-skip").onclick = async () => { const q = state?.ask?.q || ""; if (await send("skip", "")) { answered = q; drawRoom(); } };
 // 말로 입력하기: 마이크 버튼을 누르고 말하면 글로 받아 적어요. 보내기 전에 고칠 수 있어요
-if (window.EnsemblyVoice) { const o = { auth: () => ({ body: { code, token } }), say: toast }; EnsemblyVoice.bind($("#ask-mic"), $("#ask-text"), o); EnsemblyVoice.bind($("#say-mic"), $("#say-text"), o); EnsemblyVoice.attach($("#rf-text"), o); EnsemblyVoice.attach($("#rf-note"), o); ["#ask-send", "#say-send", "#ask-skip"].forEach((q) => $(q).addEventListener("click", () => EnsemblyVoice.cancel(), true)); }
-$("#say-send").onclick = async () => { const t = $("#say-text").value.trim(); if (!t) return; if (await send("say", t)) { $("#say-text").value = ""; toast("보냈어요. 곧 회의에 반영돼요."); } };
+if (window.EnsemblyVoice) { const o = { auth: () => ({ body: { code, token } }), say: toast }; EnsemblyVoice.bind($("#say-mic"), $("#say-text"), o); EnsemblyVoice.attach($("#rf-text"), o); EnsemblyVoice.attach($("#rf-note"), o); ["#say-send", "#ask-skip"].forEach((q) => $(q).addEventListener("click", () => EnsemblyVoice.cancel(), true)); }
+$("#say-send").onclick = async () => {
+  const t = $("#say-text").value.trim(), ask = state?.ask && state.ask.who === seat && answered !== state.ask.q ? state.ask : null;
+  if (ask) {   // 질문에 답하기
+    if (!t) return toast("답을 적거나 '이번엔 넘기기'를 눌러 주세요.");
+    if (await send("answer", t, { conf: ask.conf ? lvVal.ask : 0 })) { answered = ask.q; if (ask.conf) preDone = true; $("#say-text").value = ""; lvVal.ask = 0; toast("답을 보냈어요."); drawRoom(); }
+    return;
+  }
+  if (!t) return;
+  if (await send("say", t)) { $("#say-text").value = ""; toast("보냈어요. 곧 회의에 반영돼요."); }
+};
+$("#st-more").onclick = () => { const clamped = $("#st-topic").classList.toggle("clamp"); $("#st-more").textContent = clamped ? "주제 전체 보기" : "접기"; };
 $("#quick").querySelectorAll("[data-say]").forEach((b) => (b.onclick = async () => { if (await send("say", b.dataset.say)) toast("보냈어요."); }));
 $("#hand").onclick = async () => { const on = !$("#hand").classList.contains("on"); if (await send("hand", "", { on })) { $("#hand").classList.toggle("on", on); toast(on ? "발언을 신청했어요. 다음 차례에 사회자가 불러 줄 거예요." : "발언 신청을 취소했어요."); } };
 $("#leave").onclick = async () => { try { await api("leave"); } catch {} token = ""; seat = null; pick = null; try { localStorage.removeItem(KEY()); } catch {} toast("자리에서 나왔어요. 다시 고를 수 있어요."); seat = null; await refresh(); };

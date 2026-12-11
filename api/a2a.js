@@ -76,6 +76,16 @@ const firstThoughts = (input) => {
   return list.length ? `\n[사용자의 처음 생각] AI 의견을 듣기 전에 적은 것입니다.\n${list.map((s) => `- ${String(s.name).slice(0, 12)}: "${String(s.text).slice(0, 240)}"${s.conf ? ` (확신 ${Math.max(1, Math.min(5, +s.conf || 0))}/5)` : ""}`).join("\n")}
 ask_user로 사용자에게 물을 때는 이 처음 생각과 지금까지 나온 의견·반론을 연결해서, 생각이 어떻게 달라졌는지 또는 왜 그대로인지 스스로 설명하게 하는 질문을 우선하세요. 정답을 알려 주거나 한쪽으로 유도하지 말고, 사용자의 처음 생각을 깎아내리지도 마세요.` : "";
 };
+// 사람이 함께 있을 때 AI 참석자가 지킬 말하기 규칙. 12/11 사용성 테스트에서 'AI 발언이 어렵고 길다, 가벼운 주제인데 너무 깊다, AI 둘이 대화를 끌고 간다'는 지적이 나왔어요
+const withPeople = (us) => (us.length ? `
+[사람과 함께하는 회의: 아래가 다른 길이·말투 안내보다 우선합니다]
+- 사람들이 폰으로 읽고 바로 답해야 합니다. utterance는 1~2문장, 합쳐서 90자 안팎으로 짧게 쓰고, 한 번에 생각 하나만 말하세요.
+- 중학생도 한 번에 알아듣는 일상어로 말하세요. '전제', '프레임', '맥락', '본질', '~라는 점이 핵심' 같은 추상적인 말은 쓰지 말고, 구체적인 장면이나 예로 말하세요.
+- 다른 참석자 말에 답할 때는 그 말을 못 본 사람도 알 수 있게 무엇에 대한 이야기인지 쉬운 말로 한 구절 먼저 짚으세요.
+- 주제의 무게에 맞추세요. 가벼운 일상 주제(취향, 밸런스 게임, 깻잎 논쟁 같은 것)라면 가볍고 재미있게, 분석하거나 깊이 파고들지 말고 편하게 한마디 하세요.
+- AI 참석자끼리만 길게 주고받지 마세요. 사람(${us.map((u) => u.name).join(", ")})이 한 말이 있으면 그 말을 먼저 받아 이어 가세요.` : "");
+// 마지막에 AI 참석자 발언이 몇 번 이어졌는지 (사람 발언이 나오면 0으로 돌아가요)
+const aiRun = (transcript) => { let n = 0; for (let i = transcript.length - 1; i >= 0; i--) { const r = transcript[i].role; if (r === "me") break; if (r !== "moderator") n++; } return n; };
 const spokeUsers = (us, transcript) => us.filter((u) => transcript.some((t) => t.role === "me" && String(t.speaker || "").startsWith(u.name)));
 // ── 회의 방식: 자료 검토(review) / 자유 토론(free) / 아이디어 회의(idea) ─────────────
 // 자료 없이 생각을 나누는 회의에서 근거·숫자를 따지면 대화가 딱딱해져요. 방식에 따라 말하는 법과 라운드 성격을 바꿔요.
@@ -274,6 +284,7 @@ async function moderate(llm, persona, input, state) {
     `[발언 현황] ${attendees.filter((id) => PERSONAS[id]).map((id) => `${PERSONAS[id].name} ${said(id)}번${standing[id]?.position ? ` · 지금 입장 '${standing[id].position}'(${({ 동의: "모이는 의견과 같은 방향", 우려: "다른 시각", 보류: "고민 중" })[standing[id].stance] || "?"})` : ""}`).join(" / ")}`,
     lastTalk ? `[직전 발언] ${lastTalk.speaker}${lastTalk.ask?.to ? ` (→ ${lastTalk.ask.to}에게 질문: ${lastTalk.ask.question})` : ""}` : "",
     (state.issues || []).length ? `[지금까지 다룬 쟁점] ${state.issues.slice(-6).join(" → ")}` : "",
+    US.length ? `[사람이 중심] 이 회의의 주인공은 사람(${US.map((u) => u.name).join(", ")})입니다. say와 ask_user는 쉬운 일상어로 짧게 쓰고, 방금 나온 AI 발언이 어려웠다면 한 구절로 쉽게 풀어서 물으세요. 주제가 가벼우면 진행도 가볍게 하세요.${aiRun(transcript) >= 2 ? ` 지금 AI 참석자 발언이 ${aiRun(transcript)}번 이어졌습니다. 이번에는 ask_user를 꼭 채워, 아직 덜 말한 사람에게 방금 나온 이야기를 어떻게 생각하는지 먼저 물으세요.` : ""}` : "",
     input.roundStart && transcript.length ? "이번이 이 라운드의 첫 차례입니다. say에서 지금까지 흐름을 한 문장으로 짚고, 이번 라운드에 무엇을 할지 소개한 뒤 첫 사람을 부르세요." : "",
     `[열린 반론] (반론 장부에서 아직 정리되지 않은 것. 답할 관점을 가진 사람에게 발언권을 줘 정리하게 하세요)\n${ledgerText(input.ledger)}`,
   ].filter(Boolean).join("\n");
@@ -294,7 +305,7 @@ ${transcript.length === 0 ? "첫 차례이니 say 앞에 짧은 개회 멘트를
 [지난 진행 메모(당신만 봄)] ${state.notes || "(없음)"}
 
 JSON 하나만 출력합니다.
-{"next": "eligible 중 하나의 id", "issue": "이번 차례에 다룰 쟁점 (15자 이내)", "say": "다음 발언자 이름을 부르며 하는 말 (1~2문장, 라운드 첫 차례는 최대 3문장)", "reason": "왜 이 사람에게 지금 발언권을 주는지 (메모용, 공개 안 됨)"${US.length ? `, "ask_user": "사용자(${US.map((u) => u.name).join(", ")})의 경험·상황·선호를 알아야 판단할 수 있거나, 의견이 팽팽해서 사용자 생각을 들으면 좋을 때만, next보다 먼저 사용자 한 명에게 따로 묻는 질문 한 문장('${US[0].name} 님,'처럼 이름으로 시작${US.length > 1 ? ". 사용자가 여러 명이니 아직 덜 말한 사람에게 고르게 물으세요" : ""}). say는 그대로 next에게 하는 말로 씁니다. 필요 없으면 빈 문자열. 라운드마다 많아야 한 번"${US.length > 1 ? `, "ask_user_to": "질문받을 사용자 이름 (${US.map((u) => u.name).join(" | ")})"` : ""}` : ""}}`,
+{"next": "eligible 중 하나의 id", "issue": "이번 차례에 다룰 쟁점 (15자 이내)", "say": "다음 발언자 이름을 부르며 하는 말 (1~2문장, 라운드 첫 차례는 최대 3문장)", "reason": "왜 이 사람에게 지금 발언권을 주는지 (메모용, 공개 안 됨)"${US.length ? `, "ask_user": "사용자(${US.map((u) => u.name).join(", ")})의 경험·상황·선호를 알아야 판단할 수 있거나, 의견이 팽팽해서 사용자 생각을 들으면 좋을 때만, next보다 먼저 사용자 한 명에게 따로 묻는 질문 한 문장('${US[0].name} 님,'처럼 이름으로 시작${US.length > 1 ? ". 사용자가 여러 명이니 아직 덜 말한 사람에게 고르게 물으세요" : ""}). say는 그대로 next에게 하는 말로 씁니다. 필요 없으면 빈 문자열. AI 발언이 두 번 넘게 이어지지 않도록 사람에게 자주 물으세요"${US.length > 1 ? `, "ask_user_to": "질문받을 사용자 이름 (${US.map((u) => u.name).join(" | ")})"` : ""}` : ""}}`,
   });
   let next = pool.includes(out.next) ? out.next : pool.includes(ID_BY_NAME[out.next]) ? ID_BY_NAME[out.next] : null;
   const fixed = !next;
@@ -452,7 +463,7 @@ ${state.notes || "(아직 없음)"}
 [이번 회의 참석자] ${attendeeLine(attendees)}${US.length ? `, ${usersLine(US)}` : ""}${usersIntro(US)}${US.length ? `\n사용자(${US.map((u) => u.name).join(", ")})에게는 직접 질문하지 마세요(발언 안에서도, ask에서도). 사용자 의견이 꼭 필요하면 JSON에 "user_question": "사용자에게 듣고 싶은 것 한 문장"을 덧붙이세요. 사회자가 판단해서 대신 물어봅니다.` : ""}
 [열린 반론]\n${ledgerText(input.ledger)}
 [당신의 지난 입장] ${(state.stances || []).at(-1) ? `${state.stances.at(-1).position || ""} (${state.stances.at(-1).stance}, 확신 ${state.stances.at(-1).confidence}%)` : "(첫 발언)"}
-[지금 차례] 전체 ${totalTurns}턴 중 ${turn}번째. ${phaseGuide(phase, styleOf(input))}${styleBlock(input, persona.id)}
+[지금 차례] 전체 ${totalTurns}턴 중 ${turn}번째. ${phaseGuide(phase, styleOf(input))}${styleBlock(input, persona.id)}${withPeople(US)}
 사회자가 당신에게: "${request?.text || "의견 부탁드립니다."}"
 ${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당신 관점에서 가장 중요한 한 가지부터 말하세요." : "주제를 듣고 가장 먼저 떠오른 생각을 편하게 말하세요.") : "지난 메모와 다른 사람 발언을 참고해, 이미 한 말은 반복하지 마세요."}${format ? `
 [답변 형식 요청] 사용자가 발언 형식을 이렇게 요청했습니다: "${format}". JSON 구조와 회의 규칙은 그대로 지키고, utterance 안에서 이 형식을 따르세요(필요하면 6문장까지 괜찮습니다).` : ""}${cite ? `

@@ -71,7 +71,7 @@ const taken = (meta) => Object.fromEntries(SEATS.map((id) => [id, Boolean(meta.s
 // 진행 화면이 올린 상황에서 폰에 보여 줄 것만 추려요 (길이 제한)
 function cleanState(st = {}) {
   return {
-    at: Date.now(), topic: clip(st.topic, 160), status: ["idle", "ready", "running", "paused", "done"].includes(st.status) ? st.status : "idle", turn: clip(st.turn, 60),
+    at: Date.now(), topic: clip(st.topic, 600), status: ["idle", "ready", "running", "paused", "done"].includes(st.status) ? st.status : "idle", turn: clip(st.turn, 60),
     seats: (Array.isArray(st.seats) ? st.seats : []).filter((s) => SEATS.includes(s?.id)).slice(0, 4).map((s) => ({ id: s.id, name: clip(s.name, 12) })),
     ask: st.ask && SEATS.includes(st.ask.who) ? { who: st.ask.who, from: clip(st.ask.from, 12), q: clip(st.ask.q, 300), conf: Boolean(st.ask.conf) } : null,
     reflected: (Array.isArray(st.reflected) ? st.reflected : []).filter((id) => SEATS.includes(id)).slice(0, 4),   // 돌아보기를 이미 적은 자리

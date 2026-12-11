@@ -5,6 +5,7 @@
   const WS_URL = "wss://stt-rt.soniox.com/transcribe-websocket";
   const RATE = 16000, MAX_MS = 60000, QUIET_MS = 12000;
   let cur = null;   // 지금 받아쓰는 세션 (한 번에 하나만)
+  let closing = null;   // 멈추는 중인 세션 (남은 글을 마저 받는 1~2초 동안)
 
   const MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   const STOP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
@@ -49,7 +50,7 @@ html:not(.stt-on) .mic.auto{display:none}
 
   async function stop(reason) {
     const s = cur; if (!s || s.stopping) return;
-    s.stopping = true; cur = null;
+    s.stopping = true; cur = null; closing = s;
     setBtn(s, "wait");
     clearTimeout(s.maxT); clearInterval(s.quietT);
     try { s.proc && (s.proc.onaudioprocess = null); s.proc?.disconnect(); s.src?.disconnect(); } catch {}
@@ -62,6 +63,7 @@ html:not(.stt-on) .mic.auto{display:none}
     }
     try { ws?.close(); } catch {}
     s.interim = ""; show(s); setBtn(s, "idle");
+    if (closing === s) closing = null;
     if (s.dead) return;
     if (reason && s.say) s.say(reason);
     if (!s.field.value.trim() && !reason && s.say) s.say("들린 말이 없어요. 마이크 가까이에서 다시 말해 주세요.");
@@ -139,7 +141,7 @@ html:not(.stt-on) .mic.auto{display:none}
   function bind(button, field, opt = {}) {
     if (!button || !field) return;
     setBtn({ btn: button }, "idle"); button.type = "button";
-    field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && cur && cur.field === field) { cur.dead = true; stop(); } }, true);   // 엔터로 보낼 때도 조용히 끝내요
+    field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { if (closing && closing.field === field) closing.dead = true; if (cur && cur.field === field) { cur.dead = true; stop(); } } }, true);   // 엔터로 보낼 때도 조용히 끝내요
     button.onclick = () => {
       if (cur && cur.btn === button) return stop();
       if (!bind.told && opt.say) { bind.told = true; opt.say("말하면 글로 받아 적어요. 목소리는 받아쓰기(Soniox)에만 쓰여요."); }
@@ -147,8 +149,8 @@ html:not(.stt-on) .mic.auto{display:none}
     };
   }
   // 보내기 버튼을 누르면: 지금 보이는 글 그대로 보내고 받아쓰기는 조용히 끝내요
-  const cancel = () => { if (cur) { cur.dead = true; stop(); } };
-  document.addEventListener("click", (e) => { if (cur && e.target.closest && e.target.closest("button.pill.dark")) cancel(); }, true);   // 남기기·시작하기 같은 주 버튼도 마찬가지
+  const cancel = () => { if (closing) closing.dead = true; if (cur) { cur.dead = true; stop(); } };   // 멈추는 중이던 것도 입력 칸을 다시 채우지 못하게 해요
+  document.addEventListener("click", (e) => { if ((cur || closing) && e.target.closest && e.target.closest("button.pill.dark")) cancel(); }, true);   // 남기기·시작하기 같은 주 버튼도 마찬가지
   // 입력 칸 옆에 마이크 버튼을 만들어 붙여요 (주제 입력, 돌아보기처럼 버튼 자리가 따로 없는 칸)
   function attach(field, opt = {}) {
     if (!field || field.dataset.mic) return;
