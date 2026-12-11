@@ -93,7 +93,9 @@ const LEN = {
   long: { guide: "2~3문장, 합쳐서 150자 이내로 쓰세요", max: 3 },
 };
 const lenOf = (input) => (LEN[input?.length] ? input.length : "normal");
-const lenGuide = (input) => `\n[발언 길이: 다른 길이 안내보다 우선합니다] utterance는 ${LEN[lenOf(input)].guide}. 더 하고 싶은 말이 있어도 가장 중요한 것 하나만 고르세요.`;
+const lenGuide = (input) => (String(input?.format || "").trim()
+  ? `\n[발언 길이] utterance는 ${{ short: "45자 이내", normal: "70자 이내", long: "150자 이내" }[lenOf(input)]}로 쓰세요. 아래 [답변 형식]의 부분은 모두 넣되 각 부분을 아주 짧게 쓰세요.`
+  : `\n[발언 길이: 다른 길이 안내보다 우선합니다] utterance는 ${LEN[lenOf(input)].guide}. 더 하고 싶은 말이 있어도 가장 중요한 것 하나만 고르세요.`);
 function fitLength(text, input) {
   const parts = String(text || "").trim().split(/(?<=[.!?…。]["'”’)]*)\s+/).filter(Boolean);   // 문장 끝 부호 뒤의 빈칸에서 나눠요(3.5 같은 소수점은 안 나눠요)
   let max = LEN[lenOf(input)].max;
@@ -463,6 +465,7 @@ async function reviewTurn(llm, persona, input, state) {
   const US = usersOf(input);
   // 답변 형식 요청·근거 표기·웹 검색 증강 (설정에서 켠 경우에만)
   const format = String(input.format || "").trim().slice(0, 300);
+  const fmtMust = [...format.matchAll(/["'“‘「『]([^"'”’」』]{2,14})["'”’」』]/g)].map((x) => x[1].trim()).filter(Boolean).slice(0, 4);   // 형식에 따옴표로 적은 말은 발언에 그대로 들어가야 해요
   const cite = Boolean(input.cite), web = Boolean(input.web) && Boolean(llm.webOk) && !llm.mock ? "tool" : false;
   const hasDoc = Boolean(document?.text);
   const citations = [], t0 = Date.now();
@@ -483,22 +486,36 @@ ${state.notes || "(아직 없음)"}
 [당신의 지난 입장] ${(state.stances || []).at(-1) ? `${state.stances.at(-1).position || ""} (${state.stances.at(-1).stance}, 확신 ${state.stances.at(-1).confidence}%)` : "(첫 발언)"}
 [지금 차례] 전체 ${totalTurns}턴 중 ${turn}번째. ${phaseGuide(phase, styleOf(input))}${styleBlock(input, persona.id)}${withPeople(US)}${lenGuide(input)}
 사회자가 당신에게: "${request?.text || "의견 부탁드립니다."}"
-${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당신 관점에서 가장 중요한 한 가지부터 말하세요." : "주제를 듣고 가장 먼저 떠오른 생각을 편하게 말하세요.") : "지난 메모와 다른 사람 발언을 참고해, 이미 한 말은 반복하지 마세요."}${format ? `
-[답변 형식 요청] 사용자가 발언 형식을 이렇게 요청했습니다: "${format}". JSON 구조와 회의 규칙은 그대로 지키고, utterance 안에서 이 형식을 따르세요. 길이는 위 [발언 길이] 기준 안에서 맞추고, 형식을 다 담기에 길이가 모자라면 형식의 가장 앞부분부터 담으세요.` : ""}${cite ? `
+${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당신 관점에서 가장 중요한 한 가지부터 말하세요." : "주제를 듣고 가장 먼저 떠오른 생각을 편하게 말하세요.") : "지난 메모와 다른 사람 발언을 참고해, 이미 한 말은 반복하지 마세요."}${cite ? `
 [근거 표기] utterance의 핵심 주장에는 근거를 대고, JSON에 "sources" 배열을 1~3개 덧붙이세요: [{"claim": "뒷받침하는 주장 (25자 이내)", "title": "자료·기관·문헌 이름", "where": "첨부 자료면 쪽·문단, 웹 문서면 URL, 그 밖은 발행처·연도", "type": "doc" | "web" | "memory"}]. doc=이번 회의 첨부 자료, web=이번 요청에 함께 주어진 웹 검색 결과, memory=당신이 기억하는 지식입니다. 웹 검색 결과로 주어지지 않은 URL은 절대 지어내지 마세요. 기억에 의존한 근거는 memory로 적고, 정확한 출처가 확실하지 않으면 title에 아는 만큼만 쓰세요. 근거가 없으면 빈 배열로 둡니다.` : ""}${web ? `
-[검색 도구] 당신은 웹 검색 도구를 쓸 수 있습니다. 매번 쓰지 마세요. 당신의 역할에 비추어 ${persona.search || "최신 사실과 숫자"}을(를) 확인해야 발언이 탄탄해질 때만 한두 번 검색하세요. 검색했다면 JSON에 "searched": "무엇을 찾아봤는지 (25자 이내)"를 적고, 검색하지 않았다면 빈 문자열로 두세요. 검색 결과와 당신의 기억이 다르면 검색 결과를 따르되 그 사실을 말하세요.` : ""}`,
+[검색 도구] 당신은 웹 검색 도구를 쓸 수 있습니다. 매번 쓰지 마세요. 당신의 역할에 비추어 ${persona.search || "최신 사실과 숫자"}을(를) 확인해야 발언이 탄탄해질 때만 한두 번 검색하세요. 검색했다면 JSON에 "searched": "무엇을 찾아봤는지 (25자 이내)"를 적고, 검색하지 않았다면 빈 문자열로 두세요. 검색 결과와 당신의 기억이 다르면 검색 결과를 따르되 그 사실을 말하세요.` : ""}${format ? `
+[답변 형식: 반드시 지킬 것] 사용자가 모든 발언의 형식을 이렇게 정했습니다: "${format}"
+- 이 형식은 위의 어떤 말투·진행 안내보다 우선합니다(사람 발언을 이름으로 먼저 받으라는 안내보다도 우선합니다. 이름은 형식 안에 자연스럽게 들어갈 때만 넣으세요).
+- 형식이 요구하는 부분을 하나도 빼지 말고 순서대로 넣으세요.${fmtMust.length ? ` 특히 다음 말은 utterance에 글자 그대로 들어가야 합니다: ${fmtMust.map((k) => `'${k}'`).join(", ")}` : ""}
+- 길이는 [발언 길이] 기준을 지키되, 형식의 부분을 빼서 줄이지 말고 각 부분을 아주 짧게 써서 맞추세요.
+- 앞선 참석자가 이 형식을 지키지 않았더라도 당신은 지키세요.` : ""}`,
   });
-  let utterance = fitLength(out.utterance, input) || "잠시 생각을 정리해 볼게요.";   // 답변 형식을 적었어도 길이 기준은 같이 지켜요
-  // 글자 수 맞추기: 지시해도 한 문장을 길게 쓰는 모델이 있어서, 기준을 넘으면 같은 모델에게 한 번 더 줄여 달라고 해요(시간이 남을 때만)
-  const [capOver, capTo] = { short: [42, 35], normal: [90, 70], long: [190, 150] }[lenOf(input)];
-  let shortened = false;
-  if (!llm.mock && utterance.length > capOver && Date.now() - t0 < 36_000) {
+  // 형식을 정했으면 문장 수로 자르지 않아요(자르면 '왜냐하면…' 같은 뒷부분이 사라져요). 길이는 글자 수로만 맞춰요
+  let utterance = (format ? String(out.utterance || "").trim() : fitLength(out.utterance, input)) || "잠시 생각을 정리해 볼게요.";
+  // 다듬기: 길이 기준을 넘었거나 형식에서 꼭 들어가야 하는 말이 빠졌으면, 같은 모델에게 한 번 더 고쳐 달라고 해요(시간이 남을 때만)
+  const [capOver, capTo] = { short: format ? [55, 45] : [42, 35], normal: [90, 70], long: [190, 150] }[lenOf(input)];
+  const missing = (t) => fmtMust.filter((k) => !t.includes(k));
+  let shortened = false, reformatted = false;
+  if (!llm.mock && (utterance.length > capOver || missing(utterance).length) && Date.now() - t0 < 36_000) {
     try {
-      const s = await chatJSON({ ...llm, system: "당신은 말을 짧게 다듬는 편집자입니다.", temperature: 0.2, maxTokens: 1500, budgetMs: 12_000, fallbacks: [],
-        user: `아래 발언을 뜻과 말투(~해요 체)는 그대로 두고 ${capTo}자 이내, ${LEN[lenOf(input)].max}문장 이내로 줄이세요. 가장 중요한 생각 하나만 남기고 이유·예시·부연은 빼세요. 새 내용을 더하지 마세요.${format ? ` 가능하면 이 형식 요청은 지키세요: "${format}"` : ""}\n\n발언: "${utterance}"\n\nJSON 하나만 출력합니다: {"utterance": "줄인 발언"}` });
-      const t = fitLength(String(s?.utterance || "").trim(), input);
-      if (t && t.length < utterance.length) { utterance = t; shortened = true; }
-    } catch { /* 줄이기에 실패하면 원래 발언을 그대로 써요 */ }
+      const tooLong = utterance.length > capOver, miss = missing(utterance);
+      const s = await chatJSON({ ...llm, system: "당신은 말을 짧고 정확하게 다듬는 편집자입니다.", temperature: 0.2, maxTokens: 1500, budgetMs: 12_000, fallbacks: [],
+        user: `아래 발언을 뜻과 말투(~해요 체)는 그대로 두고 다시 써 주세요. 새 내용을 더하지 마세요.
+${format ? `- 형식(반드시 지킬 것): "${format}"${fmtMust.length ? ` 다음 말은 글자 그대로 들어가야 합니다: ${fmtMust.map((k) => `'${k}'`).join(", ")}.` : ""} 형식의 부분을 빼지 말고 각 부분을 짧게 쓰세요.` : `- ${LEN[lenOf(input)].max}문장 이내. 가장 중요한 생각 하나만 남기고 이유·예시·부연은 빼세요.`}
+- 길이: ${capTo}자 이내.
+
+발언: "${utterance}"
+
+JSON 하나만 출력합니다: {"utterance": "다시 쓴 발언"}` });
+      const t = format ? String(s?.utterance || "").trim() : fitLength(String(s?.utterance || "").trim(), input);
+      const better = t && (missing(t).length < miss.length || (tooLong && missing(t).length === miss.length && t.length < utterance.length));
+      if (better) { shortened = tooLong && t.length < utterance.length; reformatted = missing(t).length < miss.length; utterance = t; }
+    } catch { /* 다듬기에 실패하면 원래 발언을 그대로 써요 */ }
   }
   let stance = ["동의", "우려", "보류"].includes(out.stance) ? out.stance : "보류";
   let confidence = Math.max(0, Math.min(100, parseInt(out.confidence, 10) || 50));
@@ -552,7 +569,7 @@ ${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당�
     said: [...(state.said || []), utterance].slice(-6),
     stances: [...(state.stances || []), { turn, stance, confidence, position }],
   };
-  return { text: utterance, data: { stance, confidence, position, ask, wantsUser, shortened, phase, refs: A.refs, thoughts: newState.notes, sources, webUsed: Boolean(web), webHits: citations.length, searched: citations.length ? String(out.searched || "").trim().slice(0, 40) || "웹 검색" : "",
+  return { text: utterance, data: { stance, confidence, position, ask, wantsUser, shortened, reformatted, phase, refs: A.refs, thoughts: newState.notes, sources, webUsed: Boolean(web), webHits: citations.length, searched: citations.length ? String(out.searched || "").trim().slice(0, 40) || "웹 검색" : "",
     criterion, changedBecause: shifted && !unjustified ? changedBecause : "", unjustified, redTeamBlocked, objections, resolves }, newState };
 }
 
