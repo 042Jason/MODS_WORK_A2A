@@ -913,6 +913,11 @@ dialog pre{margin:0;max-height:62vh;overflow:auto;background:#0B0B0B;color:#E4E4
     <section class="sec" id="sec-answer">
       <div class="sec-h"><h3>답변 형식과 근거</h3><span class="eyebrow ko" id="ans-state">기본</span></div>
       <p class="desc">에이전트가 말하는 형식을 정하고, 근거와 출처를 함께 적게 할 수 있어요. 다음 발언부터 적용돼요.</p>
+      <label class="tp-label">발언 길이</label>
+      <div class="seg" id="ans-len" role="radiogroup" aria-label="발언 길이" style="margin-top:6px">
+        <label><input type="radio" name="ans-len" value="auto"><span>자동</span></label><label><input type="radio" name="ans-len" value="short"><span>짧게</span></label><label><input type="radio" name="ans-len" value="normal"><span>보통</span></label><label><input type="radio" name="ans-len" value="long"><span>자세히</span></label>
+      </div>
+      <p class="help" id="ans-len-help" style="margin-bottom:12px"></p>
       <label class="tp-label" for="ans-format">답변 형식 요청 (선택)</label>
       <textarea class="inp" id="ans-format" maxlength="300" rows="2" placeholder="예) 결론을 먼저 한 문장으로 말하고, 이어서 근거를 두 가지 들어 주세요."></textarea>
       <div class="row" style="margin-top:12px"><label class="tg"><input type="checkbox" id="ans-cite" aria-label="근거와 출처 함께 적기"><span></span></label><b style="font-size:14px">근거와 출처 함께 적기</b></div>
@@ -1656,6 +1661,7 @@ async function runFrom() {
           await new Promise((res) => setTimeout(res, 900));
           if (S.abort?.signal.aborted) throw new DOMException("회의를 멈췄어요.", "AbortError");
         }
+        if (meOn() && aiRunNow() >= (humans().length > 1 ? 2 : 3)) await askHumanTurn("지금까지 나온 첫 의견, 어떻게 들으셨어요? 편하게 한마디 해 주세요.");   // 1라운드에도 AI만 줄줄이 말하지 않게
         moveCursor(next);
         cast(`${josa(`${nm(next)} 님`, "이/가")} 첫 의견을 말하는 중이에요. ${pick(FLAVOR[next] || ["생각하는 중이에요"])}…`, next);
         const r = await call(next, `[회의실→${S.agents[next].name}] 1라운드 첫 의견`, { type: "review_turn", document: docForAgents(), transcript: publicTranscript(),
@@ -2009,7 +2015,9 @@ const usersForAgents = () => (meOn() ? humans().map((p) => ({ name: p.name, titl
 const webAllowed = () => !!getKey() || !!(S.registry?.serverKey && S.registry?.passcodeOk && S.registry?.sharedWeb);
 function answerOpts() {
   const a = loadSettings().answer || {}, web = !!a.web && webAllowed();
-  return { format: String(a.format || "").trim().slice(0, 300), cite: !!a.cite || web, web };
+  // 발언 길이: 자동이면 사람이 함께할 때는 짧게(폰으로 읽고 바로 답해야 하니까), 혼자 볼 때는 보통
+  const length = ["short", "normal", "long"].includes(a.length) ? a.length : meOn() ? "short" : "normal";
+  return { format: String(a.format || "").trim().slice(0, 300), cite: !!a.cite || web, web, length };
 }
 // 검색 도구는 참석자마다 켜고 끌 수 있어요(기본은 모두). 켜 둔 참석자는 자기 역할에 필요할 때만 스스로 검색해요
 const webWho = () => { const w = (loadSettings().answer || {}).webWho; return Array.isArray(w) ? w : null; };
@@ -2019,6 +2027,9 @@ const stanceList = () => Object.values(S.meeting?.stances || {}).filter((s) => s
 function drawAnswer() {
   const a = loadSettings().answer || {}, ok = webAllowed(), o = answerOpts();
   if (document.activeElement !== $("#ans-format")) $("#ans-format").value = a.format || "";
+  const lenSet = ["short", "normal", "long"].includes(a.length) ? a.length : "auto";
+  document.querySelectorAll('input[name="ans-len"]').forEach((r) => (r.checked = r.value === lenSet));
+  $("#ans-len-help").textContent = { auto: `사람이 함께하면 짧게, AI끼리만 하면 보통으로 맞춰요. 지금은 ${o.length === "short" ? "'짧게'예요" : "'보통'이에요"}.`, short: "한 문장(60자 이내)으로 말해요. 폰으로 여럿이 참여할 때 좋아요.", normal: "한두 문장(100자 안팎)으로 말해요.", long: "서너 문장으로 근거까지 풀어서 말해요." }[lenSet] + (a.format ? " 답변 형식을 따로 적으면 그 형식이 우선이에요." : "");
   $("#ans-cite").checked = !!a.cite || (!!a.web && ok); $("#ans-web").checked = !!a.web && ok; $("#ans-web").disabled = !ok;
   $("#ans-web-help").textContent = ok
     ? "발언마다 웹을 검색하고, 검색에서 실제로 찾은 문서만 '웹' 출처로 링크해요. 검색 비용이 따로 들고 응답이 조금 느려질 수 있어요."
@@ -2132,6 +2143,8 @@ function roomMessage(it) {   // 폰에서 온 말 하나를 회의에 반영
   const live = !!S.meeting && S.meeting.status !== "done", text = String(it.text || "").trim().slice(0, 300);
   if (it.kind === "name") { if (!S.meeting && !S.running && setHumanName(id, text)) drawRoom(); toast(`${meProfile(id).name} 님이 폰으로 들어왔어요.`); return; }
   if (it.kind === "reflect") { saveReflect(id, { text, conf: it.conf || 0, learn: String(it.note || "").slice(0, 300), help: it.help || 0 }); toast(`${meProfile(id).name} 님이 돌아보기를 적었어요.`); return; }
+  if (it.kind === "pause") { if (S.running) { toast(`${meProfile(id).name} 님이 폰에서 회의를 잠시 멈췄어요.`); S.abort?.abort(); } return; }
+  if (it.kind === "resume") { if (!S.running && S.meeting?.status === "paused") { toast(`${meProfile(id).name} 님이 폰에서 회의를 이어 가요.`); resumeMeeting(); } return; }
   if (it.kind === "hand") {
     if (!live) return;
     if (it.on) { const prev = S.speaker; S.speaker = id; raiseHand(true); S.speaker = prev; } else if (S.hand === id) raiseHand(false);
@@ -2322,6 +2335,17 @@ function meSays(text, label, to, who = curSpeaker()) {
   markMeCell(undefined, p.id); showBubble(p.id, text);
   cast(label === "답변" ? `${p.name} 님이 답했어요. 이어서 진행할게요.` : `${p.name} 님이 한마디 했어요. 다음 발언부터 모두 함께 들어요.`, p.id);
   saveSnapshot();
+}
+// 마지막에 AI 발언이 몇 번 이어졌는지 (사람 발언이 나오면 0)
+function aiRunNow() { let n = 0; for (let k = S.transcript.length - 1; k >= 0; k--) { const r = S.transcript[k].role; if (r === "me") break; if (r !== "moderator") n++; } return n; }
+// 아직 가장 덜 말한 사람에게 사회자 이름으로 차례를 돌려요 (멈추면 질문 기록을 되돌려요)
+async function askHumanTurn(q) {
+  const said = (id) => S.transcript.filter((t) => t.role === "me" && (t.who || "me") === id).length;
+  const target = [...humanIds()].sort((a, b) => said(a) - said(b))[0] || "me", text = `${meProfile(target).name} 님, ${q}`;
+  const qEntry = { role: "moderator", speaker: "사회자", text }; S.transcript.push(qEntry);
+  const qHist = logMsg({ id: "moderator", to: target, text, label: "질문" });
+  try { await askUserQuestion("moderator", text, target); }
+  catch (e) { const k = S.transcript.lastIndexOf(qEntry); if (k >= 0) S.transcript.splice(k, 1); voidMsg(qHist); throw e; }
 }
 let lastConf = 0;   // 방금 답과 함께 고른 확신도 (1~5, 안 골랐으면 0)
 function askUserQuestion(fromId, question, target = "me", opts = {}) {   // 답하거나 넘길 때까지 기다려요. 멈추기·새 회의면 그만둬요
@@ -3437,6 +3461,7 @@ $("#room-close").onclick = $("#room-off").onclick = () => { closeRoom(); toast("
 $("#room-copy").onclick = async () => { try { await navigator.clipboard.writeText(roomUrl()); toast("주소를 복사했어요."); } catch { toast(roomUrl()); } };
 try { const r = JSON.parse(sessionStorage.getItem(ROOM_KEY) || "null"); if (r?.code && r?.hostToken) { room = { ...r, taken: {} }; startRoom(); } } catch {}   // 새로고침해도 열어 둔 방은 이어져요
 $("#ans-format").oninput = () => { saveSettings({ answer: { ...(loadSettings().answer || {}), format: $("#ans-format").value.slice(0, 300) } }); drawAnswer(); };
+document.querySelectorAll('input[name="ans-len"]').forEach((r) => (r.onchange = () => { if (r.checked) setAnswer({ length: r.value }); }));
 $("#ans-cite").onchange = () => { const on = $("#ans-cite").checked; setAnswer(on ? { cite: true } : { cite: false, web: false }); };
 $("#ans-web").onchange = () => setAnswer({ web: $("#ans-web").checked });
 $("#me-save").onclick = () => saveMe(false);

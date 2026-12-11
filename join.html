@@ -104,7 +104,7 @@ textarea.inp{resize:none;min-height:88px}
 
   <!-- 3. 회의 -->
   <section id="v-room" hidden>
-    <div class="status"><span class="eyebrow" id="st-eyebrow">대기 중</span><p id="st-topic" class="clamp">진행 화면에서 회의를 시작하면 여기에 보여요.</p><button type="button" class="more" id="st-more" hidden>주제 전체 보기</button></div>
+    <div class="status"><span class="eyebrow" id="st-eyebrow">대기 중</span><p id="st-topic" class="clamp">진행 화면에서 회의를 시작하면 여기에 보여요.</p><div class="row" style="margin-top:8px"><button type="button" class="more" id="st-more" hidden style="margin-top:0">주제 전체 보기</button><span class="spacer"></span><button type="button" class="more" id="st-pause" hidden style="margin-top:0">⏸ 잠시 멈추기</button></div></div>
     <div class="card rv" id="rv" hidden style="margin-top:12px"></div>
     <div class="card rf" id="rf" hidden style="margin-top:12px">
       <span class="eyebrow">돌아보기</span><h1 style="font-size:19px;margin-top:2px">회의 전후로 내 생각이 어떻게 달라졌나요?</h1>
@@ -190,6 +190,7 @@ function drawRoom() {
   const ask = st.ask && st.ask.who === seat && answered !== st.ask.q ? st.ask : null;
   if (!st.ask || st.ask.who !== seat) answered = "";
   const live = st.status === "running" || st.status === "paused";
+  $("#st-pause").hidden = !live; $("#st-pause").textContent = st.status === "paused" ? "▶ 이어하기" : "⏸ 잠시 멈추기"; $("#st-pause").dataset.k = st.status === "paused" ? "resume" : "pause";
   // 다른 사람이 '처음 생각'을 답하는 동안: 내 차례가 오기 전에 미리 적고 확신도도 골라 둘 수 있어요
   const waiting = !ask && st.ask?.conf && st.ask.who !== seat && !preDone;
   if (!live) preDone = false;
@@ -303,6 +304,8 @@ $("#say-send").onclick = async () => {
   if (!t) return;
   if (await send("say", t)) { $("#say-text").value = ""; toast("보냈어요. 곧 회의에 반영돼요."); }
 };
+// 폰에서도 회의를 잠시 멈추거나 이어 갈 수 있어요 (진행 화면이 2초 안에 받아요)
+$("#st-pause").onclick = async () => { const k = $("#st-pause").dataset.k; $("#st-pause").disabled = true; if (await send(k, "")) toast(k === "pause" ? "회의를 잠시 멈춰요. 지금 말하던 차례에서 멈춰요." : "회의를 이어 가요."); setTimeout(() => ($("#st-pause").disabled = false), 3000); };
 $("#st-more").onclick = () => { const clamped = $("#st-topic").classList.toggle("clamp"); $("#st-more").textContent = clamped ? "주제 전체 보기" : "접기"; };
 $("#quick").querySelectorAll("[data-say]").forEach((b) => (b.onclick = async () => { if (await send("say", b.dataset.say)) toast("보냈어요."); }));
 $("#hand").onclick = async () => { const on = !$("#hand").classList.contains("on"); if (await send("hand", "", { on })) { $("#hand").classList.toggle("on", on); toast(on ? "발언을 신청했어요. 다음 차례에 사회자가 불러 줄 거예요." : "발언 신청을 취소했어요."); } };

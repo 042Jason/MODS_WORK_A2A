@@ -156,7 +156,7 @@ export default async function handler(req, res) {
     if (b.op === "send") {     // 폰: 말하기·답하기·넘기기·발언 신청
       const seat = seatOf(meta, b.token);
       if (!seat) return res.status(403).json({ error: "자리를 먼저 골라 주세요.", rejoin: true });
-      const kind = ["say", "answer", "skip", "hand", "reflect"].includes(b.kind) ? b.kind : null, text = clip(b.text, MAX_TEXT);
+      const kind = ["say", "answer", "skip", "hand", "reflect", "pause", "resume"].includes(b.kind) ? b.kind : null, text = clip(b.text, MAX_TEXT);
       const lv = (v) => { const n = Math.round(Number(v)); return n >= 1 && n <= 5 ? n : 0; };   // 확신도·도움 정도 (1~5, 없으면 0)
       if (!kind || ((kind === "say" || kind === "answer") && !text) || (kind === "reflect" && !text && !lv(b.help))) return res.status(400).json({ error: "보낼 내용을 적어 주세요." });
       await push(K(code, "inbox"), { seat, kind, text, on: b.on !== false, conf: lv(b.conf), help: lv(b.help), note: clip(b.note, MAX_TEXT), at: Date.now() });

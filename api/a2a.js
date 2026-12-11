@@ -79,11 +79,21 @@ ask_user로 사용자에게 물을 때는 이 처음 생각과 지금까지 나�
 // 사람이 함께 있을 때 AI 참석자가 지킬 말하기 규칙. 12/11 사용성 테스트에서 'AI 발언이 어렵고 길다, 가벼운 주제인데 너무 깊다, AI 둘이 대화를 끌고 간다'는 지적이 나왔어요
 const withPeople = (us) => (us.length ? `
 [사람과 함께하는 회의: 아래가 다른 길이·말투 안내보다 우선합니다]
-- 사람들이 폰으로 읽고 바로 답해야 합니다. utterance는 1~2문장, 합쳐서 90자 안팎으로 짧게 쓰고, 한 번에 생각 하나만 말하세요.
+- 사람들이 폰으로 읽고 바로 답해야 합니다. 한 번에 생각 하나만 말하세요.
 - 중학생도 한 번에 알아듣는 일상어로 말하세요. '전제', '프레임', '맥락', '본질', '~라는 점이 핵심' 같은 추상적인 말은 쓰지 말고, 구체적인 장면이나 예로 말하세요.
 - 다른 참석자 말에 답할 때는 그 말을 못 본 사람도 알 수 있게 무엇에 대한 이야기인지 쉬운 말로 한 구절 먼저 짚으세요.
 - 주제의 무게에 맞추세요. 가벼운 일상 주제(취향, 밸런스 게임, 깻잎 논쟁 같은 것)라면 가볍고 재미있게, 분석하거나 깊이 파고들지 말고 편하게 한마디 하세요.
 - AI 참석자끼리만 길게 주고받지 마세요. 사람(${us.map((u) => u.name).join(", ")})이 한 말이 있으면 그 말을 먼저 받아 이어 가세요.` : "");
+// 발언 길이: 설정에서 고른 값(short | normal | long). 지시만으로는 길어질 때가 있어서, 문장 수는 서버에서도 한 번 더 맞춰요
+const LEN = { short: { guide: "한 문장, 60자 이내", max: 1 }, normal: { guide: "1~2문장, 합쳐서 100자 안팎", max: 2 }, long: { guide: "3~4문장", max: 5 } };
+const lenOf = (input) => (LEN[input?.length] ? input.length : "normal");
+const lenGuide = (input) => `\n[발언 길이: 다른 길이 안내보다 우선합니다] utterance는 ${LEN[lenOf(input)].guide}로 쓰세요. 더 하고 싶은 말이 있어도 가장 중요한 것 하나만 고르세요.`;
+function fitLength(text, input) {
+  const parts = String(text || "").trim().split(/(?<=[.!?…。]["'”’)]*)\s+/).filter(Boolean);   // 문장 끝 부호 뒤의 빈칸에서 나눠요(3.5 같은 소수점은 안 나눠요)
+  let max = LEN[lenOf(input)].max;
+  if (max === 1 && parts.length > 1 && parts[0].trim().length < 20) max = 2;   // "오, 그거 좋은데요." 같은 짧은 맞장구 뒤의 한 문장은 살려요
+  return parts.slice(0, max).join(" ").trim();
+}
 // 마지막에 AI 참석자 발언이 몇 번 이어졌는지 (사람 발언이 나오면 0으로 돌아가요)
 const aiRun = (transcript) => { let n = 0; for (let i = transcript.length - 1; i >= 0; i--) { const r = transcript[i].role; if (r === "me") break; if (r !== "moderator") n++; } return n; };
 const spokeUsers = (us, transcript) => us.filter((u) => transcript.some((t) => t.role === "me" && String(t.speaker || "").startsWith(u.name)));
@@ -284,7 +294,7 @@ async function moderate(llm, persona, input, state) {
     `[발언 현황] ${attendees.filter((id) => PERSONAS[id]).map((id) => `${PERSONAS[id].name} ${said(id)}번${standing[id]?.position ? ` · 지금 입장 '${standing[id].position}'(${({ 동의: "모이는 의견과 같은 방향", 우려: "다른 시각", 보류: "고민 중" })[standing[id].stance] || "?"})` : ""}`).join(" / ")}`,
     lastTalk ? `[직전 발언] ${lastTalk.speaker}${lastTalk.ask?.to ? ` (→ ${lastTalk.ask.to}에게 질문: ${lastTalk.ask.question})` : ""}` : "",
     (state.issues || []).length ? `[지금까지 다룬 쟁점] ${state.issues.slice(-6).join(" → ")}` : "",
-    US.length ? `[사람이 중심] 이 회의의 주인공은 사람(${US.map((u) => u.name).join(", ")})입니다. say와 ask_user는 쉬운 일상어로 짧게 쓰고, 방금 나온 AI 발언이 어려웠다면 한 구절로 쉽게 풀어서 물으세요. 주제가 가벼우면 진행도 가볍게 하세요.${aiRun(transcript) >= 2 ? ` 지금 AI 참석자 발언이 ${aiRun(transcript)}번 이어졌습니다. 이번에는 ask_user를 꼭 채워, 아직 덜 말한 사람에게 방금 나온 이야기를 어떻게 생각하는지 먼저 물으세요.` : ""}` : "",
+    US.length ? `[사람이 중심] 이 회의의 주인공은 사람(${US.map((u) => u.name).join(", ")})입니다. say와 ask_user는 쉬운 일상어로 ${lenOf(input) === "long" ? "1~2문장으로" : "한 문장으로 짧게"} 쓰고, 방금 나온 AI 발언이 어려웠다면 한 구절로 쉽게 풀어서 물으세요. 주제가 가벼우면 진행도 가볍게 하세요.${aiRun(transcript) >= 2 ? ` 지금 AI 참석자 발언이 ${aiRun(transcript)}번 이어졌습니다. 이번에는 ask_user를 꼭 채워, 아직 덜 말한 사람에게 방금 나온 이야기를 어떻게 생각하는지 먼저 물으세요.` : ""}` : "",
     input.roundStart && transcript.length ? "이번이 이 라운드의 첫 차례입니다. say에서 지금까지 흐름을 한 문장으로 짚고, 이번 라운드에 무엇을 할지 소개한 뒤 첫 사람을 부르세요." : "",
     `[열린 반론] (반론 장부에서 아직 정리되지 않은 것. 답할 관점을 가진 사람에게 발언권을 줘 정리하게 하세요)\n${ledgerText(input.ledger)}`,
   ].filter(Boolean).join("\n");
@@ -463,14 +473,14 @@ ${state.notes || "(아직 없음)"}
 [이번 회의 참석자] ${attendeeLine(attendees)}${US.length ? `, ${usersLine(US)}` : ""}${usersIntro(US)}${US.length ? `\n사용자(${US.map((u) => u.name).join(", ")})에게는 직접 질문하지 마세요(발언 안에서도, ask에서도). 사용자 의견이 꼭 필요하면 JSON에 "user_question": "사용자에게 듣고 싶은 것 한 문장"을 덧붙이세요. 사회자가 판단해서 대신 물어봅니다.` : ""}
 [열린 반론]\n${ledgerText(input.ledger)}
 [당신의 지난 입장] ${(state.stances || []).at(-1) ? `${state.stances.at(-1).position || ""} (${state.stances.at(-1).stance}, 확신 ${state.stances.at(-1).confidence}%)` : "(첫 발언)"}
-[지금 차례] 전체 ${totalTurns}턴 중 ${turn}번째. ${phaseGuide(phase, styleOf(input))}${styleBlock(input, persona.id)}${withPeople(US)}
+[지금 차례] 전체 ${totalTurns}턴 중 ${turn}번째. ${phaseGuide(phase, styleOf(input))}${styleBlock(input, persona.id)}${withPeople(US)}${format ? "" : lenGuide(input)}
 사회자가 당신에게: "${request?.text || "의견 부탁드립니다."}"
 ${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당신 관점에서 가장 중요한 한 가지부터 말하세요." : "주제를 듣고 가장 먼저 떠오른 생각을 편하게 말하세요.") : "지난 메모와 다른 사람 발언을 참고해, 이미 한 말은 반복하지 마세요."}${format ? `
 [답변 형식 요청] 사용자가 발언 형식을 이렇게 요청했습니다: "${format}". JSON 구조와 회의 규칙은 그대로 지키고, utterance 안에서 이 형식을 따르세요(필요하면 6문장까지 괜찮습니다).` : ""}${cite ? `
 [근거 표기] utterance의 핵심 주장에는 근거를 대고, JSON에 "sources" 배열을 1~3개 덧붙이세요: [{"claim": "뒷받침하는 주장 (25자 이내)", "title": "자료·기관·문헌 이름", "where": "첨부 자료면 쪽·문단, 웹 문서면 URL, 그 밖은 발행처·연도", "type": "doc" | "web" | "memory"}]. doc=이번 회의 첨부 자료, web=이번 요청에 함께 주어진 웹 검색 결과, memory=당신이 기억하는 지식입니다. 웹 검색 결과로 주어지지 않은 URL은 절대 지어내지 마세요. 기억에 의존한 근거는 memory로 적고, 정확한 출처가 확실하지 않으면 title에 아는 만큼만 쓰세요. 근거가 없으면 빈 배열로 둡니다.` : ""}${web ? `
 [검색 도구] 당신은 웹 검색 도구를 쓸 수 있습니다. 매번 쓰지 마세요. 당신의 역할에 비추어 ${persona.search || "최신 사실과 숫자"}을(를) 확인해야 발언이 탄탄해질 때만 한두 번 검색하세요. 검색했다면 JSON에 "searched": "무엇을 찾아봤는지 (25자 이내)"를 적고, 검색하지 않았다면 빈 문자열로 두세요. 검색 결과와 당신의 기억이 다르면 검색 결과를 따르되 그 사실을 말하세요.` : ""}`,
   });
-  const utterance = String(out.utterance || "").trim() || "잠시 생각을 정리해 볼게요.";
+  const utterance = (format ? String(out.utterance || "").trim() : fitLength(out.utterance, input)) || "잠시 생각을 정리해 볼게요.";
   let stance = ["동의", "우려", "보류"].includes(out.stance) ? out.stance : "보류";
   let confidence = Math.max(0, Math.min(100, parseInt(out.confidence, 10) || 50));
   // 동조 방지: 입장이나 확신(20%p 넘게)을 바꾸려면 누구의 어떤 근거 때문인지 있어야 해요. 없으면 바꾼 것으로 치지 않아요
