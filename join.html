@@ -228,7 +228,7 @@ async function refresh() {
   if (!code || busy || document.hidden) return;
   try {
     const r = await api("state", { have });
-    $("#ask-mic").hidden = $("#say-mic").hidden = !r.stt;
+    $("#ask-mic").hidden = $("#say-mic").hidden = !r.stt; window.EnsemblyVoice?.enable(r.stt);
     state = r.state; taken = r.taken || {}; fails = 0; $("#net").classList.remove("on");
     if (r.extra) { extra = { log: r.extra.log || [], review: r.extra.review || null }; have = state.xv || ""; }
     if (r.you) { seat = r.you; show("v-room"); drawRoom(); }
@@ -261,7 +261,7 @@ $("#rf-send").onclick = async () => { const t = $("#rf-text").value.trim(); if (
   if (await send("reflect", t, { conf: lvVal.conf, help: lvVal.help, note: $("#rf-note").value.trim() })) { rfSent = true; $("#rf-text").value = ""; $("#rf-note").value = ""; lvVal.conf = lvVal.help = 0; toast("돌아보기를 남겼어요. 고마워요!"); drawRoom(); } };
 $("#ask-skip").onclick = async () => { const q = state?.ask?.q || ""; if (await send("skip", "")) { answered = q; drawRoom(); } };
 // 말로 입력하기: 마이크 버튼을 누르고 말하면 글로 받아 적어요. 보내기 전에 고칠 수 있어요
-if (window.EnsemblyVoice) { const o = { auth: () => ({ body: { code, token } }), say: toast }; EnsemblyVoice.bind($("#ask-mic"), $("#ask-text"), o); EnsemblyVoice.bind($("#say-mic"), $("#say-text"), o); ["#ask-send", "#say-send", "#ask-skip"].forEach((q) => $(q).addEventListener("click", () => EnsemblyVoice.cancel(), true)); }
+if (window.EnsemblyVoice) { const o = { auth: () => ({ body: { code, token } }), say: toast }; EnsemblyVoice.bind($("#ask-mic"), $("#ask-text"), o); EnsemblyVoice.bind($("#say-mic"), $("#say-text"), o); EnsemblyVoice.attach($("#rf-text"), o); EnsemblyVoice.attach($("#rf-note"), o); ["#ask-send", "#say-send", "#ask-skip"].forEach((q) => $(q).addEventListener("click", () => EnsemblyVoice.cancel(), true)); }
 $("#say-send").onclick = async () => { const t = $("#say-text").value.trim(); if (!t) return; if (await send("say", t)) { $("#say-text").value = ""; toast("보냈어요. 곧 회의에 반영돼요."); } };
 $("#quick").querySelectorAll("[data-say]").forEach((b) => (b.onclick = async () => { if (await send("say", b.dataset.say)) toast("보냈어요."); }));
 $("#hand").onclick = async () => { const on = !$("#hand").classList.contains("on"); if (await send("hand", "", { on })) { $("#hand").classList.toggle("on", on); toast(on ? "발언을 신청했어요. 다음 차례에 사회자가 불러 줄 거예요." : "발언 신청을 취소했어요."); } };

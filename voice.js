@@ -14,6 +14,8 @@
 .mic.wait{opacity:.55}
 .mic.rec{background:#B42318;border-color:#B42318;color:#fff;animation:micpulse 1.4s ease-in-out infinite}
 .mic[hidden]{display:none}
+html:not(.stt-on) .mic.auto{display:none}
+.voice{display:flex;gap:8px;align-items:flex-end}.voice>textarea,.voice>input{flex:1;min-width:0}
 @keyframes micpulse{0%,100%{box-shadow:0 0 0 0 rgba(180,35,24,.35)}50%{box-shadow:0 0 0 7px rgba(180,35,24,0)}}
 @media (prefers-reduced-motion:reduce){.mic.rec{animation:none}}`;
   document.head.appendChild(css);
@@ -146,5 +148,16 @@
   }
   // 보내기 버튼을 누르면: 지금 보이는 글 그대로 보내고 받아쓰기는 조용히 끝내요
   const cancel = () => { if (cur) { cur.dead = true; stop(); } };
-  window.EnsemblyVoice = { bind, stop: () => stop(), cancel, active: () => Boolean(cur) };
+  document.addEventListener("click", (e) => { if (cur && e.target.closest && e.target.closest("button.pill.dark")) cancel(); }, true);   // 남기기·시작하기 같은 주 버튼도 마찬가지
+  // 입력 칸 옆에 마이크 버튼을 만들어 붙여요 (주제 입력, 돌아보기처럼 버튼 자리가 따로 없는 칸)
+  function attach(field, opt = {}) {
+    if (!field || field.dataset.mic) return;
+    field.dataset.mic = "1";
+    const wrap = document.createElement("div"); wrap.className = "voice";
+    field.parentNode.insertBefore(wrap, field); wrap.appendChild(field);
+    const b = document.createElement("button"); b.className = "mic auto"; wrap.appendChild(b);
+    bind(b, field, opt);
+  }
+  const enable = (on) => document.documentElement.classList.toggle("stt-on", Boolean(on));
+  window.EnsemblyVoice = { bind, attach, enable, stop: () => stop(), cancel, active: () => Boolean(cur) };
 })();

@@ -2986,6 +2986,7 @@ function drawReflect() {
         <small>질문에 답 ${p.answers}회 · 스스로 끼어들기 ${p.jumps}회${p.dconf != null ? ` · 확신도 ${p.pre.conf} → ${p.post.conf} (${p.dconf > 0 ? "+" : ""}${p.dconf})` : ""}${p.post?.help ? ` · 도움 ${p.post.help}/5` : ""}</small></div>`).join("")}</div></div>`;
   el.querySelectorAll(".rf").forEach((box) => {
     const id = box.dataset.h, val = { conf: 0, help: 0 };
+    box.querySelectorAll("[data-f]").forEach((f) => window.EnsemblyVoice?.attach(f, voiceOpt()));   // 돌아보기도 말로 적을 수 있어요
     box.querySelectorAll("[data-lv]").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => { val[g.dataset.lv] = +b.dataset.n; g.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); })));
     box.querySelector("[data-save]")?.addEventListener("click", () => {
       const text = box.querySelector('[data-f="text"]').value.trim(), learn = box.querySelector('[data-f="learn"]').value.trim();
@@ -3296,7 +3297,7 @@ function updateMode() {
     ? `체험 모드예요. 인증키 없이 실제 AI로 짧은 회의(최대 ${r.trial.maxTurns}턴, 가벼운 모델)를 하루 ${Math.max(1, Math.round(r.trial.perDay / 20))}번쯤 해 볼 수 있어요. 더 쓰려면 내 OpenRouter 키나 인증키를 넣어 주세요.`
     : "오늘 체험 한도를 다 썼어요. 내일 다시 쓸 수 있고, 내 OpenRouter 키나 인증키를 넣으면 바로 이어서 할 수 있어요."; }
   else if (r.serverKey) { m = "locked"; label = "인증 필요"; long = "공용 키가 준비돼 있어요. 인증키를 넣으면 실제 AI로 회의해요. 지금은 모의 모드예요."; }
-  $("#live-mic").hidden = $("#cp-mic").hidden = !r.stt;
+  $("#live-mic").hidden = $("#cp-mic").hidden = !r.stt; window.EnsemblyVoice?.enable(r.stt);
   $("#btn-settings").dataset.m = m; $("#conn-label").textContent = label;
   $("#conn-state").dataset.m = m; $("#conn-state-text").textContent = long;
   $("#pass-field").hidden = !(r.serverKey && r.requiresPasscode);
@@ -3439,7 +3440,8 @@ $("#me-card").onclick = () => { saveMe(true); };
 $("#me-seat").onclick = showMeCard;
 $("#live-send").onclick = liveSend;
 // 말로 입력하기: 받아쓰기 키가 연결돼 있을 때만 마이크 버튼이 보여요
-window.addEventListener("DOMContentLoaded", () => { const V = window.EnsemblyVoice; if (!V) return; const o = { auth: () => ({ headers: passHeader() }), say: toast }; V.bind($("#live-mic"), $("#live-text"), o); V.bind($("#cp-mic"), $("#cp-text"), o); });
+const voiceOpt = () => ({ auth: () => ({ headers: passHeader() }), say: toast });
+window.addEventListener("DOMContentLoaded", () => { const V = window.EnsemblyVoice; if (!V) return; const o = voiceOpt(); V.bind($("#live-mic"), $("#live-text"), o); V.bind($("#cp-mic"), $("#cp-text"), o); V.attach($("#tp-text"), o); V.attach($("#more-text"), o); V.enable(S.registry?.stt); });
 ["#live-send", "#cp-send", "#live-skip"].forEach((q) => $(q).addEventListener("click", () => window.EnsemblyVoice?.cancel(), true));
 $("#live-quick").querySelectorAll("[data-say]").forEach((b) => (b.onclick = () => { if (!pendingAsk) meSays(b.dataset.say, "한마디"); }));
 $("#live-hand").onclick = () => raiseHand();
