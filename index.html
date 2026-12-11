@@ -1667,7 +1667,7 @@ async function runFrom() {
           await new Promise((res) => setTimeout(res, 900));
           if (S.abort?.signal.aborted) throw new DOMException("회의를 멈췄어요.", "AbortError");
         }
-        if (meOn() && aiRunNow() >= (humans().length > 1 ? 2 : 3)) await askHumanTurn("지금까지 나온 첫 의견, 어떻게 들으셨어요? 편하게 한마디 해 주세요.");   // 1라운드에도 AI만 줄줄이 말하지 않게
+        if (meOn() && aiRunNow() >= humanEvery()) await askHumanTurn(humanQuestion());   // 1라운드에도 AI만 줄줄이 말하지 않게: 사람이 여럿이면 AI 발언 하나마다 사람 차례
         moveCursor(next);
         cast(`${josa(`${nm(next)} 님`, "이/가")} 첫 의견을 말하는 중이에요. ${pick(FLAVOR[next] || ["생각하는 중이에요"])}…`, next);
         const r = await call(next, `[회의실→${S.agents[next].name}] 1라운드 첫 의견`, { type: "review_turn", document: docForAgents(), transcript: publicTranscript(),
@@ -1719,8 +1719,8 @@ async function runFrom() {
       if (handUp) raiseHand(false);
       // 사람이 묻히지 않게: 라운드마다 한 번은 기본, AI 발언이 두 번 이어졌으면 그때마다 사람에게 물어요
       const aiRun = (() => { let n = 0; for (let k = S.transcript.length - 1; k >= 0; k--) { const r = S.transcript[k].role; if (r === "me") break; if (r !== "moderator") n++; } return n; })();
-      const needHuman = meOn() && aiRun >= (humans().length > 1 ? 2 : 3);
-      if (needHuman && !askUser) askUser = "방금 나온 이야기, 어떻게 들으셨어요? 편하게 한마디 해 주세요.";   // 사회자가 안 물었어도 AI끼리만 이어지면 화면이 사람에게 차례를 돌려요
+      const needHuman = meOn() && aiRun >= humanEvery();
+      if (needHuman && !askUser) askUser = humanQuestion();   // 사회자가 안 물었어도 AI끼리만 이어지면 화면이 사람에게 차례를 돌려요
       if (askUser && meOn() && (handUp || !(m.asked ||= {})[phase] || needHuman)) {
         (m.asked ||= {})[phase] = true;
         // 누구에게 묻는지: 손 든 사람 → 사회자가 지목한 사람 → 아직 가장 덜 말한 사람
@@ -1791,7 +1791,7 @@ async function afterMemberTurn(m, i, phase, turn, total, next, r) {
   renderTable("live", { id: next, text: r.text, phase, turn, issue: m.issue }); setSpeaking(next); showBubble(next, r.text);
   markCell(i, "done", next); m.cells[i] = next; refreshSeats(); drawMinds(); drawMood();
   m.i = i + 1; saveSnapshot();
-  if (r.data.wantsUser && meOn()) S.userQ = { from: next, q: r.data.wantsUser };   // 사용자에게 묻는 건 사회자 몫이에요
+  if (r.data.wantsUser && meOn()) { S.userQ = { from: next, q: r.data.wantsUser }; S.lastWants = { from: next, q: r.data.wantsUser }; }   // 사용자에게 묻는 건 사회자 몫이에요
   // 자동 마무리 판단: 새 반론·정리도 없고 앞선 발언과 많이 겹치는 발언이 두 번 연속이면
   if (phase !== "round1" && phase !== "last_word" && !isMore(phase)) {
     const prevTexts = S.transcript.filter((t) => S.agents[t.role] && t.role !== "moderator").slice(0, -1).map((t) => t.text);
@@ -2036,7 +2036,7 @@ function drawAnswer() {
   if (document.activeElement !== $("#ans-format")) $("#ans-format").value = a.format || "";
   const lenSet = ["short", "normal", "long"].includes(a.length) ? a.length : "auto";
   document.querySelectorAll('input[name="ans-len"]').forEach((r) => (r.checked = r.value === lenSet));
-  $("#ans-len-help").textContent = { auto: `사람이 함께하면 짧게, AI끼리만 하면 보통으로 맞춰요. 지금은 ${o.length === "short" ? "'짧게'예요" : "'보통'이에요"}.`, short: "한 문장(60자 이내)으로 말해요. 폰으로 여럿이 참여할 때 좋아요.", normal: "한두 문장(100자 안팎)으로 말해요.", long: "서너 문장으로 근거까지 풀어서 말해요." }[lenSet] + (a.format ? " 답변 형식을 따로 적으면 그 형식이 우선이에요." : "");
+  $("#ans-len-help").textContent = { auto: `사람이 함께하면 짧게, AI끼리만 하면 보통으로 맞춰요. 지금은 ${o.length === "short" ? "'짧게'예요" : "'보통'이에요"}.`, short: "딱 한 문장(35자 이내)으로 말해요. 가벼운 주제면 한마디로 끝내요.", normal: "한두 문장(70자 이내)으로 말해요.", long: "두세 문장으로 이유까지 말해요." }[lenSet] + (a.format ? " 답변 형식을 따로 적으면 그 형식이 우선이에요." : "");
   $("#ans-cite").checked = !!a.cite || (!!a.web && ok); $("#ans-web").checked = !!a.web && ok; $("#ans-web").disabled = !ok;
   $("#ans-web-help").textContent = ok
     ? "발언마다 웹을 검색하고, 검색에서 실제로 찾은 문서만 '웹' 출처로 링크해요. 검색 비용이 따로 들고 응답이 조금 느려질 수 있어요."
@@ -2345,6 +2345,15 @@ function meSays(text, label, to, who = curSpeaker()) {
 }
 // 마지막에 AI 발언이 몇 번 이어졌는지 (사람 발언이 나오면 0)
 function aiRunNow() { let n = 0; for (let k = S.transcript.length - 1; k >= 0; k--) { const r = S.transcript[k].role; if (r === "me") break; if (r !== "moderator") n++; } return n; }
+// 사람이 결정하는 걸 돕는 도구라서 사람 발언이 먼저예요. 사람이 여럿이면 AI 발언 하나마다, 혼자면 둘마다 사람에게 차례를 돌려요
+const humanEvery = () => (humans().length > 1 ? 1 : 2);
+// 사람에게 건넬 질문: 방금 말한 AI가 사람에게 궁금해한 것이 있으면 그것을, 없으면 방금 이야기에 대한 생각을 물어요
+function humanQuestion() {
+  const w = S.lastWants; S.lastWants = null;
+  const last = [...S.transcript].reverse().find((t) => t.role !== "moderator" && t.role !== "me");
+  if (w?.q && S.agents[w.from]) return `${S.agents[w.from].name} 님이 궁금해해요. ${w.q}`;
+  return last ? `방금 ${last.speaker} 님 이야기, 어떻게 생각하세요?` : "이 주제, 어떻게 생각하세요? 편하게 한마디 해 주세요.";
+}
 // 아직 가장 덜 말한 사람에게 사회자 이름으로 차례를 돌려요 (멈추면 질문 기록을 되돌려요)
 async function askHumanTurn(q) {
   const said = (id) => S.transcript.filter((t) => t.role === "me" && (t.who || "me") === id).length;
