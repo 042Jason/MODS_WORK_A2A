@@ -2045,7 +2045,7 @@ function drawAnswer() {
   if (document.activeElement !== $("#ans-format")) $("#ans-format").value = a.format || "";
   const lenSet = ["short", "normal", "long"].includes(a.length) ? a.length : "auto";
   document.querySelectorAll('input[name="ans-len"]').forEach((r) => (r.checked = r.value === lenSet));
-  $("#ans-len-help").textContent = { auto: `사람이 함께하면 짧게, AI끼리만 하면 보통으로 맞춰요. 지금은 ${o.length === "short" ? "'짧게'예요" : "'보통'이에요"}.`, short: "딱 한 문장(35자 이내)으로 말해요. 가벼운 주제면 한마디로 끝내요.", normal: "한두 문장(70자 이내)으로 말해요.", long: "두세 문장으로 이유까지 말해요." }[lenSet] + (a.format ? " 답변 형식을 따로 적으면 그 형식이 우선이에요." : "");
+  $("#ans-len-help").textContent = { auto: `사람이 함께하면 짧게, AI끼리만 하면 보통으로 맞춰요. 지금은 ${o.length === "short" ? "'짧게'예요" : "'보통'이에요"}.`, short: "딱 한 문장(35자 이내)으로 말해요. 가벼운 주제면 한마디로 끝내요.", normal: "한두 문장(70자 이내)으로 말해요.", long: "두세 문장으로 이유까지 말해요." }[lenSet] + (a.format ? " 답변 형식을 함께 적어도 길이 기준은 그대로 지켜요." : "");
   $("#ans-cite").checked = !!a.cite || (!!a.web && ok); $("#ans-web").checked = !!a.web && ok; $("#ans-web").disabled = !ok;
   $("#ans-web-help").textContent = ok
     ? "발언마다 웹을 검색하고, 검색에서 실제로 찾은 문서만 '웹' 출처로 링크해요. 검색 비용이 따로 들고 응답이 조금 느려질 수 있어요."
