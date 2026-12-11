@@ -1357,7 +1357,12 @@ function renderTableInner(state, info = {}) {
     $("#tb-wrap")?.addEventListener("click", wrapUpMeeting);
     $("#tb-resume").onclick = resumeMeeting;
     if ($("#tb-set")) $("#tb-set").onclick = () => openSettings();
-    $("#tb-restart").onclick = async () => { if (await askConfirm("처음부터 다시 할까요?", "지금까지의 회의 내용은 지워져요.", "처음부터")) runMeeting(); };
+    $("#tb-restart").onclick = async () => {   // 처음부터: 회의를 바로 다시 돌리지 않고, 주제·자료·회의 방식을 고칠 수 있는 첫 화면으로 돌아가요
+      if (!(await askConfirm("처음부터 다시 할까요?", "지금까지의 회의 내용은 지워져요. 주제와 자료는 남겨 두니 고친 뒤 다시 시작할 수 있어요.", "처음부터"))) return;
+      if (S.doc) S.doc.addenda = [];
+      newMeeting(); openTopic();
+      toast("처음으로 돌아왔어요. 주제와 설정을 확인하고 시작해 주세요.");
+    };
   } else if (state === "done") {
     const v = info.review;
     t.innerHTML = `<div class="eyebrow ko">결론 · ${S.plan.length}턴 모두 끝났어요</div>
