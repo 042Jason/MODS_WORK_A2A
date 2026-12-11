@@ -244,18 +244,36 @@ function drawReview(myName) {
   $("#rv-dl").onclick = () => downloadResult(myName);
   el.scrollIntoView({ block: "start", behavior: "smooth" }); try { navigator.vibrate?.(80); } catch {}
 }
-// 폰에서도 결과를 파일로 가져갈 수 있어요 (결론 + 폰에 보이는 회의록)
+// 폰에서도 결과를 파일로 가져갈 수 있어요. 열면 바로 보이는 HTML 한 장이에요 (결론 + 폰에 보이는 회의록, 바깥 자원 없이 이 파일만으로 열려요)
 function downloadResult(myName) {
   const v = extra.review; if (!v) return;
-  const L = [`# Ensembly 회의 결과`, ``, `- 주제: ${state?.topic || ""}`, `- 내려받은 사람: ${myName}`, `- 내려받은 때: ${new Date().toLocaleString("ko-KR")}`, ``, `## ${v.label || "결론"}: ${v.verdict || ""}`, ``, v.headline || ""];
-  if (v.decision) L.push(``, `**결정** ${v.decision}`);
-  for (const b of (v.blocks || []).filter((b) => b.items.length)) { L.push(``, `## ${b.title}`, ``); for (const i of b.items) L.push(`- ${i.where ? `[${i.where}] ` : ""}${i.title}${i.by ? ` (${i.by})` : ""}${i.detail ? `\n  - ${i.detail}` : ""}`); }
-  if ((v.badges || []).length) { L.push(``, `## 오늘의 배지`, ``); for (const b of v.badges) L.push(`- ${b.name} · ${b.to}: ${b.reason}`); }
-  if (v.score != null) { L.push(``, `## 회의 품질 점수: ${v.score}점`, ``); for (const r of (v.rows || []).filter((r) => r.value != null)) L.push(`- ${r.label}: ${r.value}`); }
-  const log = extra.log || [];
-  if (log.length) { L.push(``, `## 회의록${log.length >= 80 ? " (마지막 80개 발언)" : ""}`, ``); for (const t of log) L.push(`**${t.speaker}** ${t.text}`, ``); }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([L.join("\n")], { type: "text/markdown;charset=utf-8" })); a.download = `Ensembly_결과_${code}.md`;
-  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast("결과 파일을 내려받았어요.");
+  const log = extra.log || [], when = new Date().toLocaleString("ko-KR");
+  const mine = (v.badges || []).filter((b) => b.to === myName), others = (v.badges || []).filter((b) => b.to !== myName);
+  const css = `:root{--ink:#0A0A0A;--muted:#6B6B6B;--hair:#E3E3E0;--navy:#1F1D3D;--soft:#F5F5F3}*{box-sizing:border-box;margin:0}
+body{font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:var(--soft);color:var(--ink);line-height:1.6;-webkit-text-size-adjust:100%;word-break:keep-all;overflow-wrap:anywhere}
+.wrap{max-width:720px;margin:0 auto;padding:20px 16px 56px}.eb{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;letter-spacing:.06em;color:var(--muted)}
+.top{background:var(--navy);color:#fff;border-radius:18px;padding:16px 18px}.top .eb{color:#B9B6E0}.top p{font-size:15px;margin-top:4px;white-space:pre-wrap}
+.card{background:#fff;border:1.5px solid var(--ink);border-radius:18px;padding:18px;box-shadow:0 2px 0 var(--ink);margin-top:14px}
+h1{font-size:26px;letter-spacing:-.02em;line-height:1.25;margin:2px 0 8px}h2{font-size:15px;margin:18px 0 6px;display:flex;gap:6px;align-items:baseline}
+.it{border-top:1px solid var(--hair);padding:8px 0;font-size:14.5px}.it small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.by{display:inline-block;font-size:11.5px;border:1px solid var(--ink);border-radius:999px;padding:0 7px;margin-left:6px}
+.aw{border:1.5px solid var(--ink);border-radius:14px;padding:10px 12px;margin-top:8px;font-size:14px}.aw.mine{background:#FFF4B8}
+.bar{height:8px;border-radius:999px;background:var(--hair);overflow:hidden;margin-top:3px}.bar i{display:block;height:100%;background:var(--navy)}
+.log div{font-size:14.5px;padding:8px 0;border-top:1px solid var(--hair)}.log div:first-child{border-top:0}.log b{display:block;font-size:13px;color:var(--muted)}.log .mod b{color:var(--navy)}.log .me{background:#FFF9D6;margin:0 -8px;padding:8px;border-radius:10px;border-top:0}
+.foot{margin-top:24px;text-align:center;color:var(--muted);font-size:12.5px}@media print{body{background:#fff}.card{box-shadow:none}}`;
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ensembly 회의 결과</title><style>${css}</style></head><body><div class="wrap">
+<div class="top"><span class="eb">ENSEMBLY · 회의 결과 · ${esc(when)}</span><p>${esc(state?.topic || "")}</p></div>
+<div class="card"><span class="eb">${esc(v.label || "결론")}</span><h1>${esc(v.verdict)}</h1><p>${esc(v.headline)}</p>
+${v.decision ? `<div class="aw mine"><b>결정</b> ${esc(v.decision)}</div>` : ""}
+${mine.length ? `<h2>${esc(myName)} 님이 받은 배지</h2>${mine.map((b) => `<div class="aw mine"><b>🏅 ${esc(b.name)}</b><br>${esc(b.reason)}</div>`).join("")}` : ""}
+${(v.blocks || []).filter((b) => b.items.length).map((b) => `<h2>${esc(b.title)} <span class="eb">${b.items.length}개</span></h2>${b.items.map((i) => `<div class="it">${i.where ? `<span class="eb">${esc(i.where)}</span> ` : ""}${esc(i.title)}${i.by ? `<span class="by">${esc(i.by)}</span>` : ""}${i.detail ? `<small>${esc(i.detail)}</small>` : ""}</div>`).join("")}`).join("")}
+${others.length ? `<h2>오늘의 배지</h2>${others.map((b) => `<div class="aw"><b>${esc(b.name)}</b> · ${esc(b.to)}<br>${esc(b.reason)}</div>`).join("")}` : ""}
+${v.score != null ? `<h2>회의 품질 점수 <span class="eb">${v.score}점</span></h2>${(v.rows || []).filter((r) => r.value != null).map((r) => `<div class="it" style="border:0;padding:5px 0">${esc(r.label)} <span class="eb">${r.value}</span><div class="bar"><i style="width:${Math.max(0, Math.min(100, r.value))}%"></i></div></div>`).join("")}` : ""}</div>
+${log.length ? `<div class="card"><span class="eb">회의록 · ${log.length >= 80 ? "마지막 80개 발언" : `${log.length}개 발언`}</span><div class="log" style="margin-top:8px">${log.map((t) => `<div class="${t.kind === "me" ? "me" : t.kind === "mod" ? "mod" : ""}"><b>${esc(t.speaker)}</b>${esc(t.text)}</div>`).join("")}</div></div>` : ""}
+<p class="foot">Ensembly · AI 회의실 · ${esc(myName)} 님이 폰에서 저장</p></div></body></html>`;
+  const name = `회의결과_${String(state?.topic || "회의").replace(/[\\/:*?"<>|…\s]+/g, " ").trim().slice(0, 24) || "회의"}_${new Date().toISOString().slice(0, 10)}.html`;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast("결과 페이지를 저장했어요. 파일을 열면 바로 볼 수 있어요.");
 }
 async function refresh() {
   if (!code || busy || document.hidden) return;
