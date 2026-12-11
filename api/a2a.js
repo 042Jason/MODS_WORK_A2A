@@ -98,12 +98,13 @@ const withPeople = (us, personaId) => (us.length ? `
 // 발언 길이: 설정에서 고른 값(short | normal | long). 지시만으로는 길어질 때가 있어서, 문장 수는 서버에서도 한 번 더 맞춰요
 const LEN = {
   short: { guide: "딱 한 문장, 40자 이내로 쓰세요. 맞장구나 이름 부르기에 글자를 쓰지 말고, 아직 안 나온 생각 하나를 바로 말하세요. 가벼운 주제라면 가볍게 한마디면 됩니다", max: 1 },
-  normal: { guide: "한두 문장, 합쳐서 70자 이내로 쓰세요", max: 2 },
+  mid: { guide: "한두 문장, 합쳐서 60자 이내로 쓰세요. 맞장구에 글자를 쓰지 말고, 생각 하나와 그 이유를 짧게 말하세요", max: 2 },   // 자동(사람과 함께)일 때. '짧게'보다 한 뼘 길어요
+  normal: { guide: "두 문장 안팎, 합쳐서 100자 이내로 쓰세요", max: 2 },
   long: { guide: "2~3문장, 합쳐서 150자 이내로 쓰세요", max: 3 },
 };
 const lenOf = (input) => (LEN[input?.length] ? input.length : "normal");
 const lenGuide = (input) => (String(input?.format || "").trim()
-  ? `\n[발언 길이] utterance는 ${{ short: "45자 이내", normal: "70자 이내", long: "150자 이내" }[lenOf(input)]}로 쓰세요. 아래 [답변 형식]의 부분은 모두 넣되 각 부분을 아주 짧게 쓰세요.`
+  ? `\n[발언 길이] utterance는 ${{ short: "45자 이내", mid: "65자 이내", normal: "100자 이내", long: "150자 이내" }[lenOf(input)]}로 쓰세요. 아래 [답변 형식]의 부분은 모두 넣되 각 부분을 아주 짧게 쓰세요.`
   : `\n[발언 길이: 다른 길이 안내보다 우선합니다] utterance는 ${LEN[lenOf(input)].guide}. 더 하고 싶은 말이 있어도 가장 중요한 것 하나만 고르세요.`);
 // 맞장구·예고·되풀이 문장 (새 생각이 없는 문장)
 const FILLER = /(재밌|재미있|흥미롭|좋네요|맞아요|맞는 말|동의해요|공감해요|말처럼|말씀처럼|다르게 느껴요|생각해 볼게요|궁금하네요|그렇죠|그럴 수 있죠|그럴 수도 있죠)/;
@@ -174,8 +175,7 @@ const styleBlock = (input, personaId) => { const st = styleOf(input); return st 
 function phaseGuide(phase = "round1", style = "review") {
   if (phase === "round1") return style === "review" ? "1라운드: 사회자 개입 없이 한 사람씩 첫 의견을 말하는 차례입니다. 앞사람 이야기는 참고만 하고, 자기 관점의 핵심을 말하세요. 반박은 2라운드부터 합니다."
     : style === "idea" ? "1라운드: 사회자 개입 없이 한 사람씩 첫 아이디어를 하나씩 던지는 차례입니다." : "1라운드: 사회자 개입 없이 한 사람씩 이 주제에 대한 첫 생각을 편하게 말하는 차례입니다.";
-  if (phase === "last_word") return style === "review" ? "최종 반론: 결론 전에 아직 가장 걸리는 점을 한 번 더 말하는 차례입니다. 양보할 것은 양보하고, 끝까지 짚고 싶은 한 가지를 분명히 하세요."
-    : "마지막 한마디: 오늘 이야기 중 가장 마음에 남는 생각을 한두 문장으로 말하는 차례입니다.";
+  if (phase === "last_word") return "마무리 발언: 새 쟁점을 꺼내는 차례가 아닙니다. 오늘 오간 이야기를 갈무리하는 총평을 하세요. ① 이야기가 어디서 시작해 어디까지 왔는지 ② 가장 의미 있었던 생각이나 생각이 바뀐 지점(사람 참석자의 말이면 이름과 함께) ③ 아직 남은 것 하나. 이 세 가지를 두세 문장으로 자연스럽게 이어 말하고, 질문으로 끝내지 마세요.";
   if (String(phase).startsWith("more")) return "추가 토론: 사용자가 회의 뒤에 새 요청이나 자료를 줬습니다. [토론 주제]의 [추가 요청]과 [앞선 결론]을 보고, 새 요청을 중심으로 무엇이 바뀌거나 더해지는지 말하세요. 앞선 회의에서 한 말은 반복하지 마세요.";
   const n = parseInt(String(phase).replace("round", ""), 10) || 2;
   const R = style === "free" ? FREE_ROUNDS : style === "idea" ? IDEA_ROUNDS : ROUND_GUIDE;
@@ -390,7 +390,7 @@ JSON 하나만 출력합니다.
   "options": [{"name": "선택지 이름 (예: A안 시범 도입)", "pros": ["장점"], "cons": ["단점"], "risks": ["위험"]}],
   "recommendation": "사회자 권고 한두 문장 (어느 선택지를 왜. 결정은 사용자가 합니다)",
   "decision_points": ["사용자가 직접 정해야 할 것"],
-  "closing": "사회자 마무리 멘트 1~2문장",
+  "closing": "사회자 총평 2~3문장: 오늘 이야기가 어디서 시작해 어디까지 왔는지, 가장 의미 있었던 발언이나 생각이 바뀐 지점(사람 참석자가 있으면 이름과 함께), 그리고 참석자에게 건네는 마무리 한마디. 결론 내용을 되풀이하지 말고 회의 자체를 갈무리하세요",
   "private_notes": "사회자로서 회의를 마치며 드는 솔직한 생각 1~2문장 (머리말 없이)",
   "badges": [{"to": "받는 사람 이름", "badge": "배지 키", "reason": "왜 이 배지인지 사회자가 건네는 한 문장 (~해요 체)"}]
 }
@@ -476,6 +476,8 @@ async function reviewTurn(llm, persona, input, state) {
   const { document, transcript = [], request, turn = 1, totalTurns = 12, phase = "round1", attendees = MEMBER_IDS } = input;
   const myTurn = (state.turns || 0) + 1;
   const US = usersOf(input);
+  const closing = phase === "last_word";
+  if (closing) input = { ...input, length: lenOf(input) === "long" ? "long" : "normal" };   // 마무리 발언은 갈무리라서 짧게로 두어도 두 문장까지 말해요
   // 답변 형식 요청·근거 표기·웹 검색 증강 (설정에서 켠 경우에만)
   const format = String(input.format || "").trim().slice(0, 300);
   const fmtMust = [...format.matchAll(/["'“‘「『]([^"'”’」』]{2,14})["'”’」』]/g)].map((x) => x[1].trim()).filter(Boolean).slice(0, 4);   // 형식에 따옴표로 적은 말은 발언에 그대로 들어가야 해요
@@ -497,7 +499,7 @@ ${state.notes || "(아직 없음)"}
 [이번 회의 참석자] ${attendeeLine(attendees)}${US.length ? `, ${usersLine(US)}` : ""}${usersIntro(US)}${US.length ? `\n사용자(${US.map((u) => u.name).join(", ")})에게는 직접 질문하지 마세요(발언 안에서도, ask에서도). 사용자 의견이 꼭 필요하면 JSON에 "user_question": "사용자에게 듣고 싶은 것 한 문장"을 덧붙이세요. 사회자가 판단해서 대신 물어봅니다.` : ""}
 [열린 반론]\n${ledgerText(input.ledger)}
 [당신의 지난 입장] ${(state.stances || []).at(-1) ? `${state.stances.at(-1).position || ""} (${state.stances.at(-1).stance}, 확신 ${state.stances.at(-1).confidence}%)` : "(첫 발언)"}
-[지금 차례] 전체 ${totalTurns}턴 중 ${turn}번째. ${phaseGuide(phase, styleOf(input))}${styleBlock(input, persona.id)}${withPeople(US, persona.id)}${lenGuide(input)}
+[지금 차례] 전체 ${totalTurns}턴 중 ${turn}번째. ${phaseGuide(phase, styleOf(input))}${styleBlock(input, persona.id)}${closing ? (US.length ? `\n[사람과 함께하는 회의] 중학생도 알아듣는 일상어로 말하세요. 사람 참석자(${US.map((u) => u.name).join(", ")})가 한 말을 이름과 함께 짚어 주고, user_question과 ask는 비워 두세요.` : "") : withPeople(US, persona.id)}${lenGuide(input)}
 사회자가 당신에게: "${request?.text || "의견 부탁드립니다."}"
 ${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당신 관점에서 가장 중요한 한 가지부터 말하세요." : "주제를 듣고 가장 먼저 떠오른 생각을 편하게 말하세요.") : "지난 메모와 다른 사람 발언을 참고해, 이미 한 말은 반복하지 마세요."}${cite ? `
 [근거 표기] utterance의 핵심 주장에는 근거를 대고, JSON에 "sources" 배열을 1~3개 덧붙이세요: [{"claim": "뒷받침하는 주장 (25자 이내)", "title": "자료·기관·문헌 이름", "where": "첨부 자료면 쪽·문단, 웹 문서면 URL, 그 밖은 발행처·연도", "type": "doc" | "web" | "memory"}]. doc=이번 회의 첨부 자료, web=이번 요청에 함께 주어진 웹 검색 결과, memory=당신이 기억하는 지식입니다. 웹 검색 결과로 주어지지 않은 URL은 절대 지어내지 마세요. 기억에 의존한 근거는 memory로 적고, 정확한 출처가 확실하지 않으면 title에 아는 만큼만 쓰세요. 근거가 없으면 빈 배열로 둡니다.` : ""}${web ? `
@@ -511,7 +513,7 @@ ${myTurn === 1 ? (styleOf(input) === "review" ? "주제와 자료를 보고 당�
   // 형식을 정했으면 문장 수로 자르지 않아요(자르면 '왜냐하면…' 같은 뒷부분이 사라져요). 길이는 글자 수로만 맞춰요
   let utterance = (format ? String(out.utterance || "").trim() : fitLength(out.utterance, input)) || "잠시 생각을 정리해 볼게요.";
   // 다듬기: 길이 기준을 넘었거나 형식에서 꼭 들어가야 하는 말이 빠졌으면, 같은 모델에게 한 번 더 고쳐 달라고 해요(시간이 남을 때만)
-  const [capOver, capTo] = { short: format ? [55, 45] : [48, 40], normal: [90, 70], long: [190, 150] }[lenOf(input)];
+  const [capOver, capTo] = { short: format ? [55, 45] : [48, 40], mid: format ? [80, 65] : [75, 60], normal: [125, 100], long: [190, 150] }[lenOf(input)];
   const missing = (t) => fmtMust.filter((k) => !t.includes(k));
   let shortened = false, reformatted = false;
   if (!llm.mock && (utterance.length > capOver || missing(utterance).length) && Date.now() - t0 < 36_000) {
